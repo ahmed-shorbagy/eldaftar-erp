@@ -13,6 +13,8 @@ class ShopStaffMember {
   final String role;
   final String displayName;
   final String? phone;
+
+  /// The six grants and, for a partner, his pages.
   final Set<ShopPermission> grants;
 }
 
@@ -58,6 +60,14 @@ abstract class ShopStaffGateway {
     required String key,
     required String memberUserId,
     required Set<ShopPermission> grants,
+  });
+
+  /// Replaces a partner's pages (ADR 0055). Grants are set apart.
+  Future<void> setPages({
+    required String userId,
+    required String key,
+    required String memberUserId,
+    required Set<ShopPermission> pages,
   });
 
   Future<void> revokeStaff({

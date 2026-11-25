@@ -187,7 +187,11 @@ void main() {
     ]) {
       expect(find.byKey(Key(key)), findsNothing);
     }
-    for (final id in [0, 1, 2, 4]) {
+    // B8 (ADR 0055): «الموظف ما بيبانلوش غير صفحة الدفتر اليومي». The tabs
+    // he holds no grant for are not shown.
+    expect(find.byKey(const Key('workspace-nav-1')), findsNothing);
+    expect(find.byKey(const Key('workspace-nav-2')), findsNothing);
+    for (final id in [0, 4]) {
       await tester.tap(find.byKey(Key('workspace-nav-$id')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('workspace-menu')), findsNothing);

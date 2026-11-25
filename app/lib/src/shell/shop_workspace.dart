@@ -278,6 +278,25 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
 
   void _select(int index) => setState(() => _destination = index);
 
+  /// The side-rail tabs this member holds (ADR 0055): a tab without its grant
+  /// is not shown. The ledger and «المزيد» are always there.
+  List<int> get _railIndices => [
+    0,
+    if (widget.shop.hasPermission(ShopPermission.inventory)) 1,
+    if (widget.shop.hasPermission(ShopPermission.customers)) 2,
+    if (widget.shop.hasPermission(ShopPermission.reports)) 3,
+    4,
+  ];
+
+  /// The bottom bar has no reports tab; «التقارير» opens from «المزيد».
+  List<int> get _barIndices => [
+    for (final index in _railIndices)
+      if (index != 3) index,
+  ];
+
+  /// The open tab, or the ledger when the open tab's grant was taken away.
+  int get _current => _railIndices.contains(_destination) ? _destination : 0;
+
   Widget _page(String title, List<Widget> children) => Scaffold(
     appBar: AppBar(title: Text(title)),
     body: SafeArea(
@@ -417,7 +436,7 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
     }
   }
 
-  Widget _body() => switch (_destination) {
+  Widget _body() => switch (_current) {
     0 => DailyLedgerScreen(
       shop: widget.shop,
       gateway: widget.gateway,
@@ -434,9 +453,9 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
       onOpenDebts: _openDebts,
       onOpenInvoiceAppearance: _openAppearance,
       onOpenInvoiceMessage: _openMessage,
-      onOpenCustomers: () async {
-        _select(2);
-      },
+      onOpenCustomers: widget.shop.hasPermission(ShopPermission.customers)
+          ? () async => _select(2)
+          : null,
     ),
     1 =>
       widget.shop.hasPermission(ShopPermission.inventory) &&
@@ -455,13 +474,14 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
               ),
             ]),
     2 =>
-      widget.shop.isOwner && widget.customerBuilder != null
+      widget.shop.hasPermission(ShopPermission.customers) &&
+              widget.customerBuilder != null
           ? widget.customerBuilder!(context)
           : _page('بيانات العملاء', [
               Text(
-                widget.shop.isOwner
+                widget.shop.hasPermission(ShopPermission.customers)
                     ? 'ملفات العملاء غير متاحة في هذا الاتصال. بيانات طرف العملية متاحة في تفاصيل العملية المؤكدة داخل الدفتر.'
-                    : 'إدارة العملاء متاحة لصاحب المتجر فقط.',
+                    : 'لا توجد صلاحية لبيانات العملاء على هذا الحساب.',
               ),
               _link(
                 'فتح العمليات المؤكدة',
@@ -797,21 +817,24 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
             ).push<void>(MaterialPageRoute(builder: builder));
           }
         }, key: const Key('workspace-analytics')),
-      if (widget.shop.isOwner && widget.traderBuilder != null)
+      if (widget.shop.hasPermission(ShopPermission.traders) &&
+          widget.traderBuilder != null)
         _link(
           'الحسابات',
           Icons.storefront_outlined,
           _openTraders,
           key: const Key('workspace-traders'),
         ),
-      if (widget.shop.isOwner && widget.repairBuilder != null)
+      if (widget.shop.hasPermission(ShopPermission.repairs) &&
+          widget.repairBuilder != null)
         _link(
           'المرمات',
           Icons.handyman_outlined,
           _openRepairs,
           key: const Key('workspace-repairs'),
         ),
-      if (widget.shop.isOwner && widget.debtBuilder != null)
+      if (widget.shop.hasPermission(ShopPermission.debts) &&
+          widget.debtBuilder != null)
         _link(
           'النوتة',
           Icons.account_balance_wallet_outlined,
@@ -825,7 +848,8 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
           _openClosingStaff,
           key: const Key('workspace-closing-staff'),
         ),
-      if (widget.shop.isOwner && widget.auditTrailGateway != null)
+      if (widget.shop.hasPermission(ShopPermission.auditTrail) &&
+          widget.auditTrailGateway != null)
         _link(
           'سجل العمليات',
           Icons.history_outlined,
@@ -927,10 +951,11 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                 child: NavigationRail(
                   extended: true,
                   minExtendedWidth: 176,
-                  selectedIndex: _destination,
-                  onDestinationSelected: _select,
+                  selectedIndex: _railIndices.indexOf(_current),
+                  onDestinationSelected: (index) =>
+                      _select(_railIndices[index]),
                   destinations: [
-                    for (var i = 0; i < _labels.length; i++)
+                    for (final i in _railIndices)
                       NavigationRailDestination(
                         icon: Icon(_icons[i]),
                         label: Text(_labels[i]),
@@ -944,7 +969,7 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
           ),
         );
       }
-      const indices = [0, 1, 2, 4];
+      final indices = _barIndices;
       return Scaffold(
         body: _withNotice(_body()),
         bottomNavigationBar: NavigationBar(
@@ -953,7 +978,7 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
               (MediaQuery.textScalerOf(context).scale(AppTokens.detailSize) -
                       AppTokens.detailSize)
                   .clamp(0, 80),
-          selectedIndex: _destination == 3 ? 3 : indices.indexOf(_destination),
+          selectedIndex: indices.indexOf(_current == 3 ? 4 : _current),
           onDestinationSelected: (index) => _select(indices[index]),
           destinations: [
             for (final index in indices)

@@ -22,6 +22,7 @@ abstract final class DailyNoteCopy {
   static const textLabel = 'نص الملاحظة';
   static const save = 'حفظ الملاحظة';
   static const attach = 'إرفاق صورة';
+  static const imagesOwnerOnly = 'إرفاق الصور وفتحها لصاحب المحل فقط.';
   static const changeImage = 'تغيير الصورة';
   static const removeImage = 'إزالة الصورة';
   static const selectedImageLabel = 'الصورة المختارة للرفع';

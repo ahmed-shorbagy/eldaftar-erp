@@ -45,6 +45,18 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
             grants.add(p);
           }
         }
+        // A partner's pages (ADR 0055); a page this build does not know is
+        // left out rather than refused.
+        final pages = item['pages'];
+        if (pages is List) {
+          for (final g in pages) {
+            if (g is! String) {
+              throw const ShopStaffException(ShopStaffFailure.invalidResponse);
+            }
+            final p = shopPageFromApi(g);
+            if (p != null) grants.add(p);
+          }
+        }
         final id = item['user_id'];
         final role = item['role'];
         final name = item['display_name'];
@@ -96,7 +108,12 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
               'phone': digits,
               'password': password,
               'role': role,
-              'grants': grants.map(shopPermissionToApi).toList()..sort(),
+              'grants':
+                  grants
+                      .intersection(kLedgerShopPermissions)
+                      .map(shopPermissionToApi)
+                      .toList()
+                    ..sort(),
             },
           )
           .timeout(const Duration(seconds: 30));
@@ -137,7 +154,46 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
             params: {
               'p_key': key,
               'p_user_id': memberUserId,
-              'p_grants': grants.map(shopPermissionToApi).toList()..sort(),
+              'p_grants':
+                  grants
+                      .intersection(kLedgerShopPermissions)
+                      .map(shopPermissionToApi)
+                      .toList()
+                    ..sort(),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      _require(userId);
+    } on ShopStaffException {
+      rethrow;
+    } on PostgrestException catch (error) {
+      throw ShopStaffException(_map(error));
+    } catch (_) {
+      throw const ShopStaffException(ShopStaffFailure.unavailable);
+    }
+  }
+
+  @override
+  Future<void> setPages({
+    required String userId,
+    required String key,
+    required String memberUserId,
+    required Set<ShopPermission> pages,
+  }) async {
+    _require(userId);
+    try {
+      await _client
+          .rpc(
+            'set_shop_staff_pages_v1',
+            params: {
+              'p_key': key,
+              'p_user_id': memberUserId,
+              'p_pages':
+                  pages
+                      .intersection(kShopPagePermissions)
+                      .map(shopPermissionToApi)
+                      .toList()
+                    ..sort(),
             },
           )
           .timeout(const Duration(seconds: 15));

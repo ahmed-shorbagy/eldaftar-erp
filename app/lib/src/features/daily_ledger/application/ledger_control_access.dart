@@ -36,8 +36,11 @@ class LedgerControlAccess {
   bool get sendInvoice => _shop.hasPermission(ShopPermission.invoiceSend);
   bool get archive => _shop.hasPermission(ShopPermission.reports);
 
-  /// Daily notes stay owner-only.
-  bool get dailyNotes => _shop.isOwner;
+  /// «الملاحظات»: the owner, or a partner given the page (ADR 0055).
+  bool get dailyNotes => _shop.hasPermission(ShopPermission.dailyNotes);
+
+  /// Note images go through `r2-media`, which signs for the owner only.
+  bool get noteImages => _shop.isOwner;
 
   /// Employees see their own operations and totals, never the shop's cash.
   bool get hidesShopBalances => _shop.isEmployee;

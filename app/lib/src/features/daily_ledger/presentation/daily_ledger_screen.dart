@@ -367,6 +367,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           invalidations: _formInvalidations,
           canWrite: canWrite,
           canManageNotes: widget.shop.isOwner,
+          allowImages: _access.noteImages,
           drafts: const SecureNoteDraftStore(),
           files: ApplicationNoteImageFileStore(),
           images: const PlatformNoteImageSource(),

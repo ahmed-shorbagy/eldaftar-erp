@@ -2,24 +2,70 @@ enum ShopEntitlement { pending, active, expired }
 
 enum ShopMemberRole { owner, partner, employee }
 
-enum ShopPermission { sale, purchase, inventory, expense, reports, invoiceSend }
+enum ShopPermission {
+  sale,
+  purchase,
+  inventory,
+  expense,
+  reports,
+  invoiceSend,
+
+  /// «الحسابات» (ADR 0055).
+  traders,
+
+  /// «بيانات العملاء».
+  customers,
+
+  /// «النوتة».
+  debts,
+
+  /// «المرمات».
+  repairs,
+
+  /// «الملاحظات» on the daily ledger.
+  dailyNotes,
+
+  /// «سجل العمليات».
+  auditTrail,
+}
 
 /// What an employee may hold (owner answer of 2026-11-25: «الموظف ما بيبانلوش
 /// غير صفحة الدفتر اليومي، البيع والشراء، أي صلاحيات تانية ما تدخلوش»). The
 /// owner sets a partner's grants freely.
 const kEmployeeShopPermissions = {ShopPermission.sale, ShopPermission.purchase};
 
-/// The grants the owner may give a member of [role].
-Set<ShopPermission> grantablePermissions(String role) =>
-    role == 'employee' ? kEmployeeShopPermissions : kAllShopPermissions;
-
-const kAllShopPermissions = {
+/// The six grants of ADR 0033, sent and read as `grants`.
+const kLedgerShopPermissions = {
   ShopPermission.sale,
   ShopPermission.purchase,
   ShopPermission.inventory,
   ShopPermission.expense,
   ShopPermission.reports,
   ShopPermission.invoiceSend,
+};
+
+/// The pages the owner gives a partner one by one (B8: «يشيل منه الصفحة دي …
+/// يشيل منه كذا صفحة»), sent and read as `pages` (ADR 0055).
+const kShopPagePermissions = {
+  ShopPermission.traders,
+  ShopPermission.customers,
+  ShopPermission.debts,
+  ShopPermission.repairs,
+  ShopPermission.dailyNotes,
+  ShopPermission.auditTrail,
+};
+
+/// The grants the owner may give a member of [role].
+Set<ShopPermission> grantablePermissions(String role) => switch (role) {
+  'employee' => kEmployeeShopPermissions,
+  'partner' => kAllShopPermissions,
+  _ => const {},
+};
+
+/// Everything a member can hold; the owner holds all of it implicitly.
+const kAllShopPermissions = {
+  ...kLedgerShopPermissions,
+  ...kShopPagePermissions,
 };
 
 ShopPermission? shopPermissionFromApi(String value) => switch (value) {
@@ -32,6 +78,18 @@ ShopPermission? shopPermissionFromApi(String value) => switch (value) {
   _ => null,
 };
 
+/// A page grant from the server's `pages`, or null for one this build does
+/// not know (a later page must not lock an older build out).
+ShopPermission? shopPageFromApi(String value) => switch (value) {
+  'traders' => ShopPermission.traders,
+  'customers' => ShopPermission.customers,
+  'debts' => ShopPermission.debts,
+  'repairs' => ShopPermission.repairs,
+  'daily_notes' => ShopPermission.dailyNotes,
+  'audit_trail' => ShopPermission.auditTrail,
+  _ => null,
+};
+
 String shopPermissionToApi(ShopPermission value) => switch (value) {
   ShopPermission.sale => 'sale',
   ShopPermission.purchase => 'purchase',
@@ -39,6 +97,12 @@ String shopPermissionToApi(ShopPermission value) => switch (value) {
   ShopPermission.expense => 'expense',
   ShopPermission.reports => 'reports',
   ShopPermission.invoiceSend => 'invoice_send',
+  ShopPermission.traders => 'traders',
+  ShopPermission.customers => 'customers',
+  ShopPermission.debts => 'debts',
+  ShopPermission.repairs => 'repairs',
+  ShopPermission.dailyNotes => 'daily_notes',
+  ShopPermission.auditTrail => 'audit_trail',
 };
 
 enum SubscriptionNoticeKind { renewalDue, expired, retentionEnding }

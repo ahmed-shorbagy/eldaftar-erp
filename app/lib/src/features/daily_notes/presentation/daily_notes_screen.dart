@@ -33,6 +33,7 @@ class DailyNotesScreen extends StatefulWidget {
     this.invalidations,
     this.canWrite = true,
     this.canManageNotes = true,
+    this.allowImages = true,
     this.newKey,
   });
 
@@ -47,6 +48,10 @@ class DailyNotesScreen extends StatefulWidget {
 
   /// Edit and delete stay with the owner. Partners and employees do not see them.
   final bool canManageNotes;
+
+  /// Attaching and opening images; `r2-media` signs them for the owner only,
+  /// so a partner given «الملاحظات» reads and adds text (ADR 0055).
+  final bool allowImages;
   final NoteDraftStore drafts;
   final NoteImageFileStore files;
   final NoteImageSource images;
@@ -1185,7 +1190,7 @@ class _DailyNotesScreenState extends State<DailyNotesScreen> {
                 ),
               ],
             ),
-          ] else
+          ] else if (widget.allowImages)
             OutlinedButton.icon(
               key: const Key('daily-note-attach'),
               onPressed: _canWrite && !editingLocked ? _pick : null,
@@ -1194,6 +1199,14 @@ class _DailyNotesScreenState extends State<DailyNotesScreen> {
               ),
               icon: const Icon(Icons.image_outlined),
               label: const Text(DailyNoteCopy.attach),
+            )
+          else
+            Text(
+              DailyNoteCopy.imagesOwnerOnly,
+              key: const Key('daily-note-images-owner-only'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           const SizedBox(height: 12),
           FilledButton(
@@ -1305,7 +1318,9 @@ class _DailyNotesScreenState extends State<DailyNotesScreen> {
                           PopupMenuItem(value: 'delete', child: Text('مسح')),
                         ],
                       ),
-                onTap: note.attachment == null ? null : () => _preview(note),
+                onTap: note.attachment == null || !widget.allowImages
+                    ? null
+                    : () => _preview(note),
               ),
           if (_previewUrl != null && _previewFor != null) ...[
             const SizedBox(height: 8),

@@ -202,6 +202,7 @@ class SupabaseShopAccountGateway implements ShopAccountGateway {
     final expires = value['subscription_expires_at'];
     final imageSha = value['shop_image_sha256'];
     final rawGrants = value['grants'];
+    final rawPages = value['pages'];
     if (id is! String ||
         !_uuid.hasMatch(id) ||
         name is! String ||
@@ -214,7 +215,8 @@ class SupabaseShopAccountGateway implements ShopAccountGateway {
         (imageSha != null &&
             (imageSha is! String ||
                 !RegExp(r'^[0-9a-f]{64}$').hasMatch(imageSha))) ||
-        (rawGrants != null && rawGrants is! List)) {
+        (rawGrants != null && rawGrants is! List) ||
+        (rawPages != null && rawPages is! List)) {
       throw const ShopAccountException(ShopAccountFailure.invalidResponse);
     }
     final expiresAt = expires == null ? null : DateTime.tryParse(expires);
@@ -234,6 +236,18 @@ class SupabaseShopAccountGateway implements ShopAccountGateway {
           throw const ShopAccountException(ShopAccountFailure.invalidResponse);
         }
         grants.add(permission);
+      }
+      // A partner's pages (ADR 0055). An employee never holds one.
+      if (role == 'partner' && rawPages is List) {
+        for (final item in rawPages) {
+          if (item is! String) {
+            throw const ShopAccountException(
+              ShopAccountFailure.invalidResponse,
+            );
+          }
+          final page = shopPageFromApi(item);
+          if (page != null) grants.add(page);
+        }
       }
     }
     return ShopAccount(

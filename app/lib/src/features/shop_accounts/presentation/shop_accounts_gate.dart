@@ -848,7 +848,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
               logoStore: const FileLogoUploadStore(),
             );
       final Widget Function(BuildContext, {String? traderId})? traderPage =
-          !selected.isOwner || inventory == null || userId == null
+          !selected.hasPermission(ShopPermission.traders) ||
+              inventory == null ||
+              userId == null
           ? null
           : (context, {traderId}) => TraderScreen(
               initialTraderId: traderId,
@@ -1044,8 +1046,8 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 store: const PendingFinancialCommands(),
                 refreshGeneration: _inventoryGeneration,
                 syncTicks: _ticks,
-                // «تنبيهات» opens the trader's account on «الحسابات», an
-                // owner-only page.
+                // «تنبيهات» opens the trader's account on «الحسابات», so it
+                // follows that page's grant (ADR 0055).
                 traderBuilder: traderPage == null
                     ? null
                     : (context, traderId) =>
@@ -1053,7 +1055,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
               ),
         traderBuilder: traderBuilder,
         repairBuilder:
-            !selected.isOwner || opening is! RepairGateway || userId == null
+            !selected.hasPermission(ShopPermission.repairs) ||
+                opening is! RepairGateway ||
+                userId == null
             ? null
             : (context) => RepairScreen(
                 gateway: opening as RepairGateway,
@@ -1092,7 +1096,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                     _selected?.id == selected.id,
               ),
         customerBuilder:
-            !selected.isOwner || opening is! CustomerGateway || userId == null
+            !selected.hasPermission(ShopPermission.customers) ||
+                opening is! CustomerGateway ||
+                userId == null
             ? null
             : (context) => CustomerScreen(
                 gateway: opening as CustomerGateway,
@@ -1114,7 +1120,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 syncTicks: _ticks,
               ),
         debtBuilder:
-            !selected.isOwner || opening is! DebtGateway || userId == null
+            !selected.hasPermission(ShopPermission.debts) ||
+                opening is! DebtGateway ||
+                userId == null
             ? null
             : (context) => DebtScreen(
                 reminders: widget.reminders,

@@ -4,6 +4,8 @@ Status: implemented, locally verified and development-deployed for the bounded s
 
 Changed by [ADR 0053](0053-owner-answers-2026-11-25.md) on 2026-11-25: an employee holds sale and purchase only; a partner's grants stay the owner's choice.
 
+Changed by [ADR 0055](0055-partner-pages.md) on 2026-11-25: the owner may also give a partner the pages «الحسابات», «بيانات العملاء», «النوتة», «المرمات», «الملاحظات» and «سجل العمليات», one by one. The owner-only list below and the sentence on customers, debts, repairs, traders and daily notes hold only where ADR 0055 does not change them.
+
 Related requirement IDs: ID-02, SET-01 (profile edit portion), DOC-02 (pending-send with dispatch grant)
 Supersedes: the no-staff / no-partner / no-grant parts of [ADR 0003](0003-owner-only-shop-access.md) and D10. Does not supersede [ADR 0023](0023-owner-meeting-calendar-pdf-and-closing-counts.md) for temporary physical-count assignments or owner-only financial-close confirmation.
 

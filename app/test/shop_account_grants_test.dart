@@ -31,11 +31,16 @@ void main() {
   });
 
   test('permission api round-trip', () {
-    for (final permission in ShopPermission.values) {
+    for (final permission in kLedgerShopPermissions) {
       expect(
         shopPermissionFromApi(shopPermissionToApi(permission)),
         permission,
       );
+    }
+    // Pages travel in `pages` (ADR 0055), never in `grants`.
+    for (final page in kShopPagePermissions) {
+      expect(shopPageFromApi(shopPermissionToApi(page)), page);
+      expect(shopPermissionFromApi(shopPermissionToApi(page)), isNull);
     }
   });
 }

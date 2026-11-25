@@ -131,7 +131,11 @@ void main() {
 
     expect(partner.purchase && partner.expense && partner.archive, isTrue);
     expect(partner.cashTransfer && partner.scrapToStock, isTrue);
-    expect(partner.openDay || partner.closeDay || partner.dailyNotes, isFalse);
+    expect(partner.openDay || partner.closeDay, isFalse);
+    // ADR 0055: «الملاحظات» is a page the owner may give a partner; this
+    // partner holds every grant, so he has it. Images stay the owner's.
+    expect(partner.dailyNotes, isTrue);
+    expect(partner.noteImages, isFalse);
     expect(partner.hidesShopBalances, isFalse);
 
     // Owner answer of 2026-11-25: an employee has sale and purchase only,
