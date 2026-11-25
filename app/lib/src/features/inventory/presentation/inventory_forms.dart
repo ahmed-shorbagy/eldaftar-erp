@@ -92,6 +92,19 @@ class _InventoryReceiptFormState extends State<InventoryReceiptForm>
     super.dispose();
   }
 
+  /// The party's name. Left empty for a trader's weight, it is the trader he
+  /// chose: the form used to refuse it with no word on what was missing.
+  String get _partyName {
+    final typed = _party.text;
+    if (typed.trim().isNotEmpty || _owner != 'trader') return typed;
+    final id =
+        _traderId ?? (widget.traders.isEmpty ? null : widget.traders.first.id);
+    for (final trader in widget.traders) {
+      if (trader.id == id) return trader.displayName;
+    }
+    return typed;
+  }
+
   BigInt? get _receiptNominal {
     if (_category == 'bullion') {
       for (final item in widget.denominations) {
@@ -280,7 +293,7 @@ class _InventoryReceiptFormState extends State<InventoryReceiptForm>
             ? (_traderId ??
                   (widget.traders.isEmpty ? null : widget.traders.first.id))
             : null,
-        counterpartyName: _party.text,
+        counterpartyName: _partyName,
         productName: _product.text,
         category: _category,
         karat: _karat,

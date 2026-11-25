@@ -38,7 +38,7 @@ A weight received from a trader with «استلام ذهب» is one record: one 
 - **The weight owed is shown on his account in the page's existing lines**, by karat as received, not converted to 21.
 - **A deleted item** is not offered by the form; the server does not refuse its name.
 - The operation cannot be edited or deleted afterwards, as the existing transfer cannot.
-- Not seen on the emulator or a phone. The form was looked at from captures at 320 and 1440 px in both themes, and a widget test holds it at 320 px with a 130 % font.
+- Seen on the emulator on 2026-11-25, from the alert to the cleared alert, in both themes ([record](../operations/owner-answers-2026-11-25.md), section 5); the fixes that followed were not run there again. Not seen on a phone. The form was looked at from captures at 320 and 1440 px in both themes, and a widget test holds it at 320 px with a 130 % font.
 
 ## Checked
 

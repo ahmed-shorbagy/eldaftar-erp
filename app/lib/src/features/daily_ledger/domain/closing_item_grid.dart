@@ -38,6 +38,9 @@ final class ClosingGridRejected extends ClosingGridDraft {
 /// [states] are the names the owner added or deleted with «إضافة أو حذف صنف»:
 /// a deleted item leaves the count and an added one is listed (owner answer
 /// of 2026-11-25: «لما يتحذف هيتشال من تقفيل اليومية … من كل حتة»).
+/// [tableNames] are the items on the «الجرد الفوري» table. When given, a shop
+/// name outside it is not listed: the name typed for a weight received from
+/// a trader is not an item.
 final class ClosingItemGrid {
   const ClosingItemGrid({
     required this.jewelryKarats,
@@ -59,6 +62,7 @@ final class ClosingItemGrid {
     required List<Map<String, Object?>> bookStock,
     required List<({String name, String category, int karat})> shopNames,
     ItemNameStates states = const {},
+    Set<String>? tableNames,
   }) {
     final jewelryKarats = [
       for (final karat in _jewelryOrder)
@@ -72,7 +76,9 @@ final class ClosingItemGrid {
       final known = [
         for (final product in shopNames)
           if (product.category == 'worked_jewelry' &&
-              jewelryKarats.contains(product.karat))
+              jewelryKarats.contains(product.karat) &&
+              (tableNames?.contains(canonicalJewelryName(product.name)) ??
+                  true))
             product.name,
       ];
       for (final name in shopJewelryItems(states, alsoKnown: known)) {

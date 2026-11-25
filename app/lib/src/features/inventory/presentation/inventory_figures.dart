@@ -94,13 +94,12 @@ class _InventoryFigureCarouselState extends State<InventoryFigureCarousel> {
         final pages = (figures.length / visible).ceil();
         return Column(
           children: [
-            // U11: the compact tile needs 94 px at 100 % text (116 px at
-            // 130 %, 166 px at 200 %); the old 148 px slot left empty space
-            // under every value.
+            // The slot is as tall as a tile with a two-line label and the
+            // open arrow, measured at the device's font size. A height scaled
+            // from 100 % cut the unit off at 130 % on a phone (emulator check
+            // of 2026-11-25), most on «الوزنة الأصلية 21», whose label wraps.
             SizedBox(
-              height: MediaQuery.textScalerOf(
-                context,
-              ).scale(100).clamp(100, 184),
+              height: LedgerMetricTile.compactExtent(context),
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (notification.metrics.axis != Axis.horizontal) {

@@ -577,15 +577,12 @@ class _TraderScreenState extends State<TraderScreen> {
       return;
     }
     final states = await readItemNameStates(widget.gateway, widget.userId);
+    // The items on the shop's own table. The name typed for a received
+    // weight is not an item, so the list of every name ever used is not read.
     var known = const <String>[];
     try {
-      final products = await widget.gateway.products(
-        callerUserId: widget.userId,
-      );
-      known = [
-        for (final product in products.items ?? const <CatalogProduct>[])
-          if (product.category == 'worked_jewelry') product.name,
-      ];
+      final grid = await widget.gateway.itemGrid(callerUserId: widget.userId);
+      known = [for (final row in grid.rows) row.itemName];
     } catch (_) {
       // The built-in names and the ones he added are still offered.
     }

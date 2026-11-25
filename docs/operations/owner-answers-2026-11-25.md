@@ -110,3 +110,21 @@ Later the same day, on the developer's go-ahead: «إضافة إلى المخز�
 Left, with the reason for each in ADR 0053 («Not covered»): «وزنة التجار» after a trader is paid back; a partner's pages one by one; «إضافة أو تعديل نقدية» on the daily ledger, which he did not ask for; the word «متسلبة», which needs the note heard again; the editable weight of a bullion or coin line in the sale form.
 
 Run: `dart format`, `dart analyze` (no issues), `flutter test` (2,086 passed), the hosted check `supabase/tests/owner_answers_2026_11_25_hosted.sql` on development (`RESULT ok`, rolled back), and a look at the count-only weight form at 320 and 1440 px in both themes from `app/test/inventory_capture_test.dart`. Not run: the emulator or a phone, the admin gates (the admin was not touched), the 24-11 hosted file in full. Nothing committed or pushed, and nothing sent to the owner.
+
+## 5. On the emulator, and what it found
+
+A separate session ran the debug app on `emulator-5554` against development on 2026-11-25, in Arabic, light then dark, and changed no file. Checks 1 to 9 passed in light (the cards with their sums checked by hand, the weight form, the base items, the item form, the sale and purchase lists, the alert and «إضافة إلى المخزون» from start to cleared alert, the closing count, «سجل العمليات» and the staff form); 1, 2, 6 and 7 passed in dark. It left a trader «Test Trader», about 112 grams of stock, one sale and its screenshots under `app/build/emulator-check-2026-11-25/` (not in the repository).
+
+What it found, and what was done the same day:
+
+| Found | Done |
+| --- | --- |
+| At a 130 % phone font the cards with the open arrow cut their unit off; «الوزنة الأصلية 21» by 11 px, because its label wraps. | The card row is as tall as a tile measured at the device's font size (`LedgerMetricTile.compactExtent`), not a height scaled from 100 %. A phone does not enlarge every text size by the same factor, which the tests had assumed. `layout_fit_test.dart` now holds the cards at a phone-like 130 %; it fails on the old height. |
+| A coin item with no weight, and «استلام ذهب» with no party name, were refused with «البيانات المدخلة غير صالحة.» only. | «اكتب الوزن قبل المراجعة.», «اكتب اسم الصنف قبل المراجعة.» and «اكتب الكمية قبل المراجعة.». In «استلام ذهب» an empty party name for a trader's weight is the trader he chose. |
+| After a save, «إضافة إلى المخزون» still showed the weight as it was before the entry. | Once saved, the page shows only what is left of the weight. |
+| After adding an item, «حذف» could be chosen under the old success message, and the new name was not in its list. | A saved page is finished: its fields lock until he goes back. |
+| The name typed at «استلام ذهب» was listed in the closing count and offered as an item in «إضافة إلى المخزون». | Both list the items of the shop's own table. The employee's count form lists a name only if it was ever the shop's own stock (migration `20261125120000_count_task_item_names`, applied to development after a dry run). |
+
+After the fixes: `dart analyze` clean, `flutter test` 2,112 passed. The fixes were not run on the emulator again.
+
+Noticed there and left as it is: «الحسابات» shows raw timestamps and developer wording, and its two status chips look reversed in colour (the page waits for his review); the trader's receipt reads «استلام مخزون» in «سجل العمليات»; the open day in the test shop is a week old; «المزيد» has an «المساعدة» row.

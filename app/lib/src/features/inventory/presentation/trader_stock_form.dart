@@ -74,6 +74,10 @@ class _TraderStockFormState extends State<TraderStockForm>
   final _created = <_Line>[];
   String? _receiptId;
 
+  /// The server confirmed the save: the page then says what is left of the
+  /// weight, not what it held before this entry.
+  bool _saved = false;
+
   List<ReceiptSnapshot> get _weights => [
     for (final receipt in widget.receipts)
       if (traderWeightByItem(receipt)) receipt,
@@ -192,7 +196,10 @@ class _TraderStockFormState extends State<TraderStockForm>
       shopId: widget.scope.shopId,
       day: widget.scope.day,
       reloadDay: widget.scope.reloadDay,
-      onConfirmed: widget.scope.onConfirmed,
+      onConfirmed: () {
+        if (mounted) setState(() => _saved = true);
+        widget.scope.onConfirmed?.call();
+      },
       watched: [revision],
       canReview: receipt != null,
       reviewBuilder: (review) => QuickReviewSummary(
@@ -213,7 +220,9 @@ class _TraderStockFormState extends State<TraderStockForm>
             ),
           ),
           const SizedBox(height: AppTokens.spaceSm),
-          if (weights.length > 1)
+          if (_saved)
+            const SizedBox.shrink()
+          else if (weights.length > 1)
             DropdownButtonFormField<String>(
               key: const Key('trader-stock-weight'),
               initialValue: receipt.id,
@@ -329,6 +338,8 @@ class _TraderStockFormState extends State<TraderStockForm>
               return Text(
                 over
                     ? 'المُدخل أكبر من الوزنة.'
+                    : _saved && left.milligrams == BigInt.zero
+                    ? 'لا يتبقى من وزنة ${widget.traderName} شيء لم يُضف.'
                     : 'يتبقى من الوزنة: '
                           '${displayMilligrams(left.milligrams)} جرام '
                           'و${left.count} قطعة',

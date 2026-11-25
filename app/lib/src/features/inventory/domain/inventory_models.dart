@@ -33,7 +33,10 @@ enum InventoryIssueCode {
   custodyRequiresTransfer('custody_requires_transfer'),
   itemExists('item_exists'),
   itemHasStock('item_has_stock'),
-  itemRequired('item_required');
+  itemRequired('item_required'),
+  nameRequired('name_required'),
+  weightRequired('weight_required'),
+  countRequired('count_required');
 
   const InventoryIssueCode(this.wire);
   final String wire;
@@ -886,8 +889,11 @@ InventoryResult<ReviewedCommand> reviewTraderStockAddition({
         isPooledOpeningItem(label)) {
       return const InventoryRejected(InventoryIssueCode.invalidInput);
     }
-    if (line.milligrams <= BigInt.zero || line.count <= BigInt.zero) {
-      return const InventoryRejected(InventoryIssueCode.invalidInput);
+    if (line.milligrams <= BigInt.zero) {
+      return const InventoryRejected(InventoryIssueCode.weightRequired);
+    }
+    if (line.count <= BigInt.zero) {
+      return const InventoryRejected(InventoryIssueCode.countRequired);
     }
     if (!PostgresInteger.fits(line.milligrams) ||
         !PostgresInteger.fits(line.count)) {

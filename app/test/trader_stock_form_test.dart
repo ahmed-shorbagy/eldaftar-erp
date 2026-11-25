@@ -199,10 +199,14 @@ void main() {
     test('what cannot be entered', () {
       expect(_refusal(const []), InventoryIssueCode.emptyCommand);
       expect(_refusal([_line('', 1000, 1)]), InventoryIssueCode.itemRequired);
-      expect(_refusal([_line('خواتم', 0, 1)]), InventoryIssueCode.invalidInput);
+      // What is missing is named.
+      expect(
+        _refusal([_line('خواتم', 0, 1)]),
+        InventoryIssueCode.weightRequired,
+      );
       expect(
         _refusal([_line('خواتم', 1000, 0)]),
-        InventoryIssueCode.invalidInput,
+        InventoryIssueCode.countRequired,
       );
       expect(
         _refusal([_line('كسر', 1000, 1)]),
@@ -326,6 +330,17 @@ void main() {
       ]);
       expect(find.textContaining('تم حفظ العملية بنجاح'), findsOneWidget);
       expect(find.textContaining('لم تُحفظ بعد'), findsNothing);
+      // Emulator check of 2026-11-25: once saved, the page no longer shows
+      // the weight as it was before this entry; it says what is left.
+      expect(find.text('عيار 21: 100.00 جرام و20 قطعة'), findsNothing);
+      expect(find.text('يتبقى من الوزنة: 20.00 جرام و4 قطعة'), findsOneWidget);
+      // And a saved page is finished: its fields no longer open.
+      await tester.tap(
+        find.byKey(const Key('trader-stock-item-0')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سلاسل'), findsNothing);
     });
   }
 
@@ -414,6 +429,9 @@ void main() {
       findsOneWidget,
     );
     await _tap(tester, const Key('command-submit'));
+    // Saved, with nothing of this weight left to enter.
+    expect(find.text('لا يتبقى من وزنة محمود شيء لم يُضف.'), findsOneWidget);
+    expect(find.byKey(const Key('trader-stock-weight')), findsNothing);
     final payload = _payload(sent.single);
     expect(payload['receipt_id'], _otherId);
     expect(payload['obligation_karat'], 18);

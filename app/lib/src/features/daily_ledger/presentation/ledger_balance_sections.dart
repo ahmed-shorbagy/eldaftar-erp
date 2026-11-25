@@ -586,6 +586,41 @@ class LedgerMetricTile extends StatelessWidget {
   final String? openTooltip;
   final Key? openKey;
 
+  /// The height a compact tile needs at the current font size, with a label
+  /// of two lines and the open arrow: what a fixed-height row of tiles must
+  /// reserve. The texts are measured, because a device font scale is not one
+  /// factor for every size (Android scales small text more than large text),
+  /// so a height scaled from 100 % cuts the unit line off.
+  static double compactExtent(BuildContext context) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lines(TextStyle? style, int count) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: List.filled(count, 'ج').join(String.fromCharCode(10)),
+          style: style,
+        ),
+        textDirection: TextDirection.rtl,
+        textScaler: scaler,
+        maxLines: count,
+      )..layout();
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final label = lines(
+      theme.textTheme.labelLarge?.copyWith(height: 1.25, fontSize: 12),
+      2,
+    );
+    final unit = lines(theme.textTheme.bodySmall, 1);
+    // The icon and the arrow keep their size: 28 and 32 px.
+    final header = label > 32 ? label : 32.0;
+    // Padding 8 + 8, the gap of 6 under the header, the value's 24 px box,
+    // and one pixel for rounding.
+    return (16 + header + 6 + scaler.scale(24) + unit + 1).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

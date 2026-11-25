@@ -660,9 +660,14 @@ class _ItemEditFormState extends State<ItemEditForm> with InvalidatesReview {
         name: chosen,
       );
     }
-    if (_kind != 'jewelry' &&
-        _grams.text.trim().isNotEmpty &&
-        _weight == null) {
+    // Say what is missing, not only that something is wrong.
+    if (_kind != 'bullion' && _name.text.trim().isEmpty) {
+      return const InventoryRejected(InventoryIssueCode.nameRequired);
+    }
+    if (_kind != 'jewelry' && _grams.text.trim().isEmpty) {
+      return const InventoryRejected(InventoryIssueCode.weightRequired);
+    }
+    if (_kind != 'jewelry' && _weight == null) {
       return const InventoryRejected(InventoryIssueCode.invalidInput);
     }
     final name = _newName;

@@ -61,6 +61,10 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   bool _showWeights = false;
   List<CatalogProduct> _products = const [];
   ItemNameStates _itemStates = const {};
+
+  /// The items on the «الجرد الفوري» table. Null until read, or when the read
+  /// fails: every name the shop used is then listed, as before.
+  Set<String>? _tableNames;
   bool get _namedCounts => widget.gateway is ClosingObservationGateway;
   Map<String, Object?>? _review;
   Map<String, Object?>? _discrepancy;
@@ -224,6 +228,24 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   Future<void> _loadNames() async {
     final gateway = widget.gateway;
     if (gateway is! InventoryGateway) return;
+    // The name typed for a weight received from a trader is not an item:
+    // only names on the shop's own table are counted.
+    unawaited(() async {
+      try {
+        final grid = await (gateway as InventoryGateway).itemGrid(
+          callerUserId: widget.userId,
+        );
+        if (!mounted) return;
+        setState(() {
+          _tableNames = {
+            for (final row in grid.rows) canonicalJewelryName(row.itemName),
+          };
+          _rebuildGrid();
+        });
+      } catch (_) {
+        /* The fuller list stays. */
+      }
+    }());
     unawaited(
       readItemNameStates(gateway, widget.userId).then((states) {
         if (!mounted || states.isEmpty) return;
@@ -394,6 +416,13 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         ..._extraNames,
       ],
       states: _itemStates,
+      // A name he adds while counting is kept, table or not.
+      tableNames: _tableNames == null
+          ? null
+          : {
+              ..._tableNames!,
+              for (final extra in _extraNames) canonicalJewelryName(extra.name),
+            },
     );
     for (final row in _grid.rows) {
       for (final karat in row.karats) {

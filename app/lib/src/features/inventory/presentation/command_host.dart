@@ -326,7 +326,14 @@ class _CommandHostState extends State<CommandHost> {
 
   @override
   Widget build(BuildContext context) {
-    final locked = widget.readOnly || _unconfirmed || _busy;
+    // A saved page is finished: its fields lock, so the success message is
+    // never left standing over another choice. An embedded form stays open
+    // for the next entry.
+    final locked =
+        widget.readOnly ||
+        _unconfirmed ||
+        _busy ||
+        (_saved && !widget.embedded);
     final children = <Widget>[
       if (widget.embedded)
         Text(widget.title, style: Theme.of(context).textTheme.titleLarge),

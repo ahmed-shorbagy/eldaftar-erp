@@ -67,6 +67,32 @@ void main() {
     ]);
   });
 
+  // Emulator check of 2026-11-25: the name typed at «استلام ذهب» for a
+  // trader's weight was listed in the count as if it were an item.
+  test('a name that is not on the item table is not counted', () {
+    const names = [
+      (name: 'دبلة خاصة', category: 'worked_jewelry', karat: 18),
+      (name: 'وزنة التاجر', category: 'worked_jewelry', karat: 18),
+    ];
+    final grid = ClosingItemGrid.build(
+      bookStock: [bucket('worked_jewelry', 18)],
+      shopNames: names,
+      states: const {'أقفال': true},
+      tableNames: const {'دبلة خاصة', 'خواتم'},
+    );
+    expect(grid.rows.map((row) => row.name), [
+      ...ClosingItemGrid.builtInJewelry,
+      'أقفال',
+      'دبلة خاصة',
+    ]);
+    // Without the table (an older server, a failed read) nothing is hidden.
+    final all = ClosingItemGrid.build(
+      bookStock: [bucket('worked_jewelry', 18)],
+      shopNames: names,
+    );
+    expect(all.rows.map((row) => row.name), contains('وزنة التاجر'));
+  });
+
   test('coin and bullion rows appear only for those buckets', () {
     final jewelry = ClosingItemGrid.build(
       bookStock: [bucket('worked_jewelry', 18)],

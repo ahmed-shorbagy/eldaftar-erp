@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:eldafttar/src/features/daily_ledger/domain/financial_draft.dart';
 import 'package:eldafttar/src/features/daily_ledger/presentation/confirmed_ledger_dashboard.dart';
 import 'package:eldafttar/src/features/inventory/domain/inventory_item_grid.dart';
+import 'package:eldafttar/src/features/inventory/presentation/inventory_figures.dart';
 import 'package:eldafttar/src/features/inventory/presentation/inventory_item_grid_view.dart';
 import 'package:eldafttar/src/features/inventory/presentation/inventory_widgets.dart';
 import 'package:eldafttar/src/theme/app_theme.dart';
@@ -30,17 +31,39 @@ import 'financial_trade_screen_test.dart' show FakeFinancialGateway, pumpTrade;
 const _phone = Size(411, 900);
 const _scales = [1.0, 1.3];
 
-Widget _host(Widget child, {double scale = 1, bool dark = true}) => MaterialApp(
+Widget _host(
+  Widget child, {
+  double scale = 1,
+  bool dark = true,
+  TextScaler? scaler,
+}) => MaterialApp(
   locale: const Locale('ar'),
   supportedLocales: const [Locale('ar')],
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   theme: dark ? AppTheme.dark() : AppTheme.light(),
   builder: (context, page) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: scaler ?? TextScaler.linear(scale)),
     child: page!,
   ),
   home: Scaffold(body: child),
 );
+
+/// A phone's font size is not one factor: Android enlarges small text by the
+/// whole setting and large text by less. At «130 %» a 12 px label grows by
+/// 1.3 and a 100 px box by much less, so a height scaled from 100 % is too
+/// short for the text inside it.
+class _PhoneFontScale extends TextScaler {
+  const _PhoneFontScale();
+
+  @override
+  double scale(double fontSize) =>
+      fontSize <= 14 ? fontSize * 1.3 : 14 * 1.3 + (fontSize - 14) * 1.05;
+
+  @override
+  double get textScaleFactor => 1.3;
+}
 
 void _phoneSize(WidgetTester tester, [Size size = _phone]) {
   tester.view.physicalSize = size;
@@ -86,6 +109,88 @@ void main() {
     )..addFont(Future.value(ByteData.sublistView(font)))).load();
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  // Emulator check of 2026-11-25: at a 130 % phone font every card with the
+  // open arrow cut its unit off, and «الوزنة الأصلية 21», whose label wraps,
+  // by 11 px.
+  group('inventory cards', () {
+    final figures = inventoryFigures(
+      [
+        (
+          category: 'worked_jewelry',
+          karat: 21,
+          milligrams: BigInt.from(115250),
+          count: BigInt.from(24),
+        ),
+        (
+          category: 'bullion',
+          karat: 24,
+          milligrams: BigInt.from(1750),
+          count: BigInt.from(7),
+        ),
+        (
+          category: 'coin',
+          karat: 21,
+          milligrams: BigInt.from(4000),
+          count: BigInt.two,
+        ),
+        (
+          category: 'scrap',
+          karat: 21,
+          milligrams: BigInt.from(1234560),
+          count: null,
+        ),
+      ],
+      {'cash': BigInt.from(123456789)},
+      traderWeights: [(karat: 21, milligrams: BigInt.from(110000))],
+    );
+    for (final (name, scaler) in const <(String, TextScaler)>[
+      ('100 %', TextScaler.noScaling),
+      ('130 %', TextScaler.linear(1.3)),
+      ('a phone at 130 %', _PhoneFontScale()),
+      ('200 %', TextScaler.linear(2)),
+    ]) {
+      for (final width in [320.0, 411.0]) {
+        testWidgets('no card cuts its text, $width px at $name', (
+          tester,
+        ) async {
+          _phoneSize(tester, Size(width, 900));
+          await tester.pumpWidget(
+            _host(
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: InventoryFigureCarousel(
+                  figures: figures,
+                  onDetail: (_) {},
+                  onReorder: () {},
+                ),
+              ),
+              scaler: scaler,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final strip = find.byKey(const Key('inventory-figures-page'));
+          // Every page, to the last cards: «وزنة التجار» and «الوزنة الأصلية».
+          for (var page = 0; page < figures.length; page++) {
+            await tester.drag(strip, Offset(width, 0));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: 'page $page');
+          }
+          final last = find.byKey(
+            const Key('inventory-figure-original_weight'),
+          );
+          expect(last, findsOneWidget);
+          // The unit line is inside its card.
+          final card = tester.getRect(last);
+          final unit = tester.getRect(
+            find.descendant(of: last, matching: find.text('جرام')),
+          );
+          expect(unit.bottom, lessThanOrEqualTo(card.bottom - 7.5));
+        });
+      }
+    }
+  });
 
   group('ledger summary', () {
     for (final scale in _scales) {

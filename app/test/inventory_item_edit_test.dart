@@ -374,6 +374,14 @@ void main() {
         expect(find.byKey(const Key('quick-review')), findsNothing);
         expect(find.textContaining('لم تُحفظ بعد'), findsNothing);
         expect(tester.takeException(), isNull);
+        // A saved page is finished (emulator check of 2026-11-25): «حذف»
+        // cannot be chosen under the success message of the addition.
+        await tester.tap(
+          find.byKey(const Key('item-operation')),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('حذف'), findsNothing);
         // Owner answer of 2026-11-25: a new item is entered «بالعدد بتاعه
         // والعيارات بتاعته». The saved name leads to its weight and count.
         await tester.ensureVisible(find.byKey(const Key('item-add-weight')));
@@ -441,7 +449,7 @@ void main() {
       await _choose(tester, const Key('item-type'), 'سبائك');
       expect(find.byKey(const Key('item-name')), findsNothing);
       await _review(tester);
-      expect(find.text('البيانات المدخلة غير صالحة.'), findsOneWidget);
+      expect(find.text('اكتب الوزن قبل المراجعة.'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('item-grams')), '100');
       await _review(tester);
       expect(find.text('إضافة صنف سبائك: 100.00 جرام'), findsOneWidget);
@@ -459,11 +467,21 @@ void main() {
       expect(find.text('الوزن'), findsOneWidget);
       expect(find.textContaining('اختياري'), findsNothing);
       await tester.enterText(find.byKey(const Key('item-name')), 'ربع جنيه');
-      // Without the weight nothing is reviewed or sent.
+      // Without the weight nothing is reviewed or sent, and the message
+      // says what is missing (emulator check of 2026-11-25).
       await _review(tester);
       expect(find.byKey(const Key('quick-review')), findsNothing);
-      expect(find.text('البيانات المدخلة غير صالحة.'), findsOneWidget);
+      expect(find.text('اكتب الوزن قبل المراجعة.'), findsOneWidget);
+      expect(find.text('البيانات المدخلة غير صالحة.'), findsNothing);
       expect(sent, isEmpty);
+      // The same for a weight with no name.
+      await tester.enterText(find.byKey(const Key('item-name')), '');
+      await tester.enterText(find.byKey(const Key('item-grams')), '2');
+      await _review(tester);
+      expect(find.text('اكتب اسم الصنف قبل المراجعة.'), findsOneWidget);
+      expect(sent, isEmpty);
+      await tester.enterText(find.byKey(const Key('item-name')), 'ربع جنيه');
+      await tester.enterText(find.byKey(const Key('item-grams')), '');
       await tester.enterText(find.byKey(const Key('item-grams')), '2');
       await _review(tester);
       expect(

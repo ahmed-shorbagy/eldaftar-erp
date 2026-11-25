@@ -39,6 +39,9 @@ String inventoryIssueCopy(InventoryIssueCode code) => switch (code) {
   InventoryIssueCode.itemHasStock =>
     'الصنف فيه وزنة أو عدد. اجعل رصيده صفرًا أولًا ثم احذفه.',
   InventoryIssueCode.itemRequired => 'اختر الصنف قبل المراجعة.',
+  InventoryIssueCode.nameRequired => 'اكتب اسم الصنف قبل المراجعة.',
+  InventoryIssueCode.weightRequired => 'اكتب الوزن قبل المراجعة.',
+  InventoryIssueCode.countRequired => 'اكتب الكمية قبل المراجعة.',
 };
 
 String inventoryFailureCopy(String code) {
