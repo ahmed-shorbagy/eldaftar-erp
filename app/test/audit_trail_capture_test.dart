@@ -81,7 +81,7 @@ void main() {
         entryOf(
           'row-2',
           actor: null,
-          label: 'خصم مخزون',
+          label: 'خصم وزنة',
           family: AuditTrailFamily.deduction,
           sequence: '12',
         ),

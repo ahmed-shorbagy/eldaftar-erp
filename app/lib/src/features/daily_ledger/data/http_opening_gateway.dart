@@ -159,6 +159,11 @@ const _errorCodes = <String>{
   'asset_missing',
 };
 
+/// Tells the server this build reads a balance below zero (ADR 0051). The
+/// server lets a sale or a deduction take cash or stock below zero only for
+/// a request that carries it; older builds keep the old refusal.
+const signedBalancesHeader = 'X-Eldafttar-Signed-Balances';
+
 class HttpOpeningGateway
     implements
         OpeningGateway,
@@ -180,6 +185,7 @@ class HttpOpeningGateway
         ExchangeGateway,
         CustomerReturnGateway,
         InventoryGateway,
+        ItemNamesGateway,
         NotesGateway,
         CalendarNotesGateway,
         LedgerFeedGateway,
@@ -279,6 +285,7 @@ class HttpOpeningGateway
               Uri.parse('$_supabaseUrl/functions/v1/$rpc'),
               headers: {
                 'apikey': _publishableKey,
+                signedBalancesHeader: '1',
                 'Authorization': 'Bearer $token',
                 'Content-Type': 'application/json',
               },
@@ -1200,6 +1207,45 @@ class HttpOpeningGateway
   );
 
   @override
+  Future<ReadPage<ItemNameState>> itemNames({
+    required String callerUserId,
+  }) async {
+    final http.Response response;
+    try {
+      response = await _get(callerUserId, 'inventory_item_names', {
+        'select': 'name,active',
+        'order': 'created_at.asc,id.asc',
+        'limit': '1000',
+      });
+    } on _OwnerChanged {
+      throw const InventoryReadException('discarded');
+    } on _CallerRejected catch (error) {
+      throw InventoryReadException(error.code);
+    } catch (_) {
+      throw const InventoryReadException();
+    }
+    if (_missingRelation(response)) return const ReadPage.missing();
+    if (response.statusCode >= 400) {
+      throw InventoryReadException(_errorCode(response.body));
+    }
+    try {
+      final rows = jsonDecode(response.body);
+      if (rows is! List) throw const InventoryReadException();
+      return ReadPage.ready([
+        for (final row in rows)
+          ItemNameState(
+            name: (row as Map)['name'] as String,
+            active: row['active'] as bool,
+          ),
+      ], null);
+    } on InventoryReadException {
+      rethrow;
+    } catch (_) {
+      throw const InventoryReadException();
+    }
+  }
+
+  @override
   Future<ReadPage<GoldObligationView>> goldObligations({
     required String callerUserId,
     String? cursor,
@@ -1437,6 +1483,7 @@ class HttpOpeningGateway
       Uri.parse('$_supabaseUrl/rest/v1/$table').replace(queryParameters: query),
     );
     request.headers['apikey'] = _publishableKey;
+    request.headers[signedBalancesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.headers['Accept'] = 'application/json';
     final response = await _client
@@ -1710,6 +1757,7 @@ class HttpOpeningGateway
       Uri.parse('$_supabaseUrl/rest/v1/rpc/$rpc'),
     );
     request.headers['apikey'] = _publishableKey;
+    request.headers[signedBalancesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.headers['Content-Type'] = 'application/json';
     request.headers['Accept'] = 'application/json';
@@ -2170,6 +2218,7 @@ class HttpOpeningGateway
     );
     request.headers.addAll(headers);
     request.headers['apikey'] = _publishableKey;
+    request.headers[signedBalancesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.bodyBytes = body;
     return _client

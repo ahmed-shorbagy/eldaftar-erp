@@ -164,6 +164,10 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
   String? _operationId;
   bool _catalogLoading = false;
   bool _nominalFailed = false;
+
+  /// The shop's bullion and coin items were read: the forms then offer those
+  /// items only. A server without them, or a failed read, keeps the old list.
+  bool _shopItemsLoaded = false;
   bool _invoiceBusy = false;
   int _catalogGeneration = 0;
   String? _denomCursor;
@@ -171,6 +175,8 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
   List<CatalogDenomination> _denoms = const [];
   List<CatalogCoin> _coins = const [];
   List<CatalogProduct> _products = const [];
+  // Names the owner added or deleted with «إضافة أو حذف صنف».
+  ItemNameStates _itemStates = const {};
   String? _productCursor;
   bool _productsFailed = false;
   bool _productsLoading = false;
@@ -1371,10 +1377,18 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     // «دبلة» joins its built-in «دبل» instead of showing twice (C-D3).
     final seen = {...jewelryBuiltIns};
     return [
-      for (final name in tradeOtherJewelryNames) (name, 'worked_jewelry'),
+      for (final name in tradeOtherJewelryNames)
+        if (!itemDeleted(_itemStates, name)) (name, 'worked_jewelry'),
+      for (final entry in _itemStates.entries)
+        if (entry.value &&
+            !isPooledOpeningItem(entry.key) &&
+            !reservedItemNames.contains(entry.key) &&
+            seen.add(entry.key))
+          (entry.key, 'worked_jewelry'),
       for (final product in _products)
         if (product.category == 'worked_jewelry' &&
             !isPooledOpeningItem(product.name) &&
+            !itemDeleted(_itemStates, product.name) &&
             seen.add(canonicalJewelryName(product.name)))
           (canonicalJewelryName(product.name), product.category),
     ];
@@ -1404,26 +1418,31 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
 
   List<TradeItemChoice> _mainChoices({required bool includeOther}) => [
     if (widget.kind != FinancialKind.scrapSale) ...[
-      const TradeItemChoice(
-        'خواتم',
-        'worked_jewelry',
-        icon: JewelryGlyph(JewelryKind.ring),
-      ),
-      const TradeItemChoice(
-        'حلقان',
-        'worked_jewelry',
-        icon: JewelryGlyph(JewelryKind.earrings),
-      ),
-      const TradeItemChoice(
-        'سلاسل',
-        'worked_jewelry',
-        icon: JewelryGlyph(JewelryKind.necklace),
-      ),
-      const TradeItemChoice(
-        'تعاليق',
-        'worked_jewelry',
-        icon: JewelryGlyph(JewelryKind.pendant),
-      ),
+      // A main tile goes when the owner deleted its item.
+      if (!itemDeleted(_itemStates, 'خواتم'))
+        const TradeItemChoice(
+          'خواتم',
+          'worked_jewelry',
+          icon: JewelryGlyph(JewelryKind.ring),
+        ),
+      if (!itemDeleted(_itemStates, 'حلقان'))
+        const TradeItemChoice(
+          'حلقان',
+          'worked_jewelry',
+          icon: JewelryGlyph(JewelryKind.earrings),
+        ),
+      if (!itemDeleted(_itemStates, 'سلاسل'))
+        const TradeItemChoice(
+          'سلاسل',
+          'worked_jewelry',
+          icon: JewelryGlyph(JewelryKind.necklace),
+        ),
+      if (!itemDeleted(_itemStates, 'تعاليق'))
+        const TradeItemChoice(
+          'تعاليق',
+          'worked_jewelry',
+          icon: JewelryGlyph(JewelryKind.pendant),
+        ),
       const TradeItemChoice(
         'جنيهات',
         'coin',
@@ -1612,6 +1631,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
         suggestions: nominalSuggestionsFor(
           category: category,
           catalog: _nominalChoices(category),
+          shopItemsOnly: _shopItemsLoaded,
         ),
       );
       if (!mounted ||
@@ -1806,12 +1826,20 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     }
     final generation = ++_catalogGeneration;
     unawaited(_loadProducts(reset: true));
+    unawaited(
+      readItemNameStates(gateway, widget.userId).then((states) {
+        if (!mounted || generation != _catalogGeneration) return;
+        setState(() => _itemStates = states);
+        _publishOthers();
+      }),
+    );
     try {
       final denoms = await gateway.denominations(callerUserId: widget.userId);
       final coins = await gateway.coins(callerUserId: widget.userId);
       if (!mounted || generation != _catalogGeneration) return;
       setState(() {
         _nominalFailed = !denoms.available || !coins.available;
+        _shopItemsLoaded = !_nominalFailed;
         _rememberDenoms(denoms, reset: true);
         _rememberCoins(coins, reset: true);
         _catalogLoading = false;
@@ -2007,6 +2035,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     final suggestions = nominalSuggestionsFor(
       category: row.category,
       catalog: _nominalChoices(row.category),
+      shopItemsOnly: _shopItemsLoaded,
     );
     final more = row.category == 'bullion' ? _denomCursor : _coinCursor;
     return [

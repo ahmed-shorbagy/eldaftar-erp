@@ -180,11 +180,13 @@ void main() {
       await chooseTradeItem(tester, 'جنيهات');
       expect(find.text('عملة قديمة'), findsNothing);
       expect(find.textContaining('8.50 جرام'), findsWidgets);
-      // Built-ins: ثمن=0, ربع=1, نصف=2, جنيه=3 (shop override 8.5g), خمسة=4.
-      await tester.ensureVisible(find.byKey(const Key('nominal-select-3')));
-      await tester.tap(find.byKey(const Key('nominal-select-3')));
+      // Owner answer of 2026-11-25: only the shop's own items are offered,
+      // so the ready list is gone and «جنيه» (8.5 g) is the first choice.
+      expect(find.text('ربع جنيه'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('nominal-select-0')));
+      await tester.tap(find.byKey(const Key('nominal-select-0')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('nominal-count-3')), '2');
+      await tester.enterText(find.byKey(const Key('nominal-count-0')), '2');
       await tester.tap(find.byKey(const Key('nominal-apply')));
       await tester.pumpAndSettle();
       await keepPurchaseAsStock(tester);
@@ -201,8 +203,8 @@ void main() {
       await revealTrade(tester, find.byKey(const Key('trade-nominals-0')));
       await tester.tap(find.byKey(const Key('trade-nominals-0')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('nominal-select-5')));
-      await tester.tap(find.byKey(const Key('nominal-select-5')));
+      await tester.ensureVisible(find.byKey(const Key('nominal-select-1')));
+      await tester.tap(find.byKey(const Key('nominal-select-1')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nominal-apply')));
       await tester.pumpAndSettle();

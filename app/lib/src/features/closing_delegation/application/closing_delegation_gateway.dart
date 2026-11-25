@@ -47,6 +47,7 @@ final class StaffCountAssignment {
     this.stock = const [],
     this.scrapKarats = const [],
     this.itemNames = const [],
+    this.itemStates = const {},
   });
   final String state;
   final String? id, shopName, staffName, businessDate;
@@ -56,6 +57,9 @@ final class StaffCountAssignment {
 
   /// Shop item names for the task's stock buckets. Never balances.
   final List<({String name, String category, int karat})> itemNames;
+
+  /// Names the owner added (true) or deleted (false). Never balances.
+  final Map<String, bool> itemStates;
   bool get assigned => state == 'assigned';
   Duration? get remaining => expiresAt?.difference(serverNow!);
 }

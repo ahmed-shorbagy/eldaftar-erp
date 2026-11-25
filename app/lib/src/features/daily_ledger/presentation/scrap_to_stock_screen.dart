@@ -61,6 +61,8 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
   String? _itemName;
   String? _itemCategory;
   List<CatalogProduct> _products = const [];
+  // Names the owner added or deleted with «إضافة أو حذف صنف».
+  ItemNameStates _itemStates = const {};
   String? _productCursor;
   bool _productsLoading = false;
   bool _productsFailed = false;
@@ -93,20 +95,33 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
     ),
   ];
 
-  List<int> get _availableKarats => orderedKarats([
-    for (final line in widget.scrap)
-      if (_wireWeight(line) > BigInt.zero) line.karat,
-  ]);
+  /// Every scrap karat: since the owner's rule of 2026-11-24 a move goes
+  /// through when the scrap is short, and its balance goes below zero.
+  List<int> get _availableKarats => orderedKarats(ScrapKarats.allowed);
+
+  int get _firstKarat {
+    for (final karat in _availableKarats) {
+      if (_availableWeight(karat) > BigInt.zero) return karat;
+    }
+    return 21;
+  }
 
   @override
   void initState() {
     super.initState();
-    _karat = _availableKarats.isEmpty ? 21 : _availableKarats.first;
+    _karat = _firstKarat;
     if (widget.catalog == null) {
       _productsFailed = true;
       _publishOthers();
     } else {
       unawaited(_loadProducts(reset: true));
+      unawaited(
+        readItemNameStates(widget.catalog, widget.userId).then((states) {
+          if (!mounted) return;
+          setState(() => _itemStates = states);
+          _publishOthers();
+        }),
+      );
     }
   }
 
@@ -128,7 +143,9 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
   List<_ScrapItem> get _choices {
     final items = <_ScrapItem>[];
     if (StockCategory.workedJewelry.allowsKarat(_karat)) {
-      items.addAll(_jewelry);
+      items.addAll(
+        _jewelry.where((item) => !itemDeleted(_itemStates, item.label)),
+      );
     }
     if (StockCategory.coin.allowsKarat(_karat)) {
       items.add(
@@ -159,12 +176,20 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
     _otherCatalog.value = TradeOtherCatalog(
       choices: [
         for (final name in tradeOtherJewelryNames)
-          TradeItemChoice(name, 'worked_jewelry'),
+          if (!itemDeleted(_itemStates, name))
+            TradeItemChoice(name, 'worked_jewelry'),
+        for (final entry in _itemStates.entries)
+          if (entry.value &&
+              !isPooledOpeningItem(entry.key) &&
+              !reservedItemNames.contains(entry.key) &&
+              reserved.add(entry.key))
+            TradeItemChoice(entry.key, 'worked_jewelry'),
         for (final product in _products)
           if (product.category == 'worked_jewelry' &&
               product.karat == _karat &&
               !tradeOtherJewelryNames.contains(product.name) &&
               !isPooledOpeningItem(product.name) &&
+              !itemDeleted(_itemStates, product.name) &&
               !reserved.contains(canonicalJewelryName(product.name)))
             TradeItemChoice(
               canonicalJewelryName(product.name),
@@ -259,18 +284,18 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
       setState(() => _message = 'اختر الصنف.');
       return;
     }
+    final available = _availableWeight(_karat);
     final weight = readGramField(
       _grams.text,
-      recorded: _availableWeight(_karat),
+      recorded: available > BigInt.zero ? available : null,
     );
     final count = PieceCount.parseWire(_count.text.trim());
     if (weight is! Accepted<Milligrams> ||
         count is! Accepted<PieceCount> ||
         weight.value.value == BigInt.zero ||
         count.value.value == BigInt.zero ||
-        weight.value.value > _availableWeight(_karat) ||
         name.length > 120) {
-      setState(() => _message = 'راجع الوزن المتاح والعدد واسم الصنف.');
+      setState(() => _message = 'راجع الوزن والعدد واسم الصنف.');
       return;
     }
     setState(() {
@@ -471,7 +496,7 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'المتاح: ${_gramsText(_availableWeight(_karat).toString())} جرام',
+                            'المتاح: ${displayGrams(_availableWeight(_karat).toString())} جرام',
                           ),
                           const SizedBox(height: AppTokens.spaceSm + 4),
                           Text('الصنف', style: theme.textTheme.titleSmall),
@@ -611,9 +636,4 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
 }
 
 BigInt _wireWeight(LedgerScrapLine line) =>
-    (Milligrams.parseWire(line.milligrams) as Accepted<Milligrams>).value.value;
-
-String _gramsText(String value) {
-  final parsed = Milligrams.parseWire(value);
-  return parsed is Accepted<Milligrams> ? displayGrams(parsed.value.wire) : '—';
-}
+    parseSignedBalance(line.milligrams) ?? BigInt.zero;

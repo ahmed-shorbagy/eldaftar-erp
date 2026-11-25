@@ -8,13 +8,12 @@ import '../../daily_ledger/application/financial_gateway.dart';
 import '../../daily_ledger/application/opening_gateway.dart';
 import '../../daily_ledger/application/pending_financial_command.dart';
 import '../../daily_ledger/data/pending_financial_command.dart';
-import '../../daily_ledger/domain/opening_catalog.dart';
-import '../../daily_ledger/domain/opening_issue.dart';
+import '../../daily_ledger/domain/jewelry_items.dart';
 import '../../daily_ledger/domain/quantities.dart';
-import '../../daily_ledger/presentation/ledger_form_fields.dart';
-import '../../daily_ledger/presentation/opening_copy.dart';
 import '../../onboarding/application/onboarding_store.dart';
 import '../../../theme/app_tokens.dart';
+import '../../../theme/detail_surface.dart';
+import '../../daily_ledger/presentation/ledger_balance_sections.dart';
 import '../application/inventory_command_flow.dart';
 import '../application/inventory_contract.dart';
 import '../application/inventory_gateway.dart';
@@ -23,9 +22,11 @@ import 'inventory_copy.dart';
 import 'inventory_figures.dart';
 import 'inventory_forms.dart';
 import 'inventory_item_grid_view.dart';
-import 'inventory_lots_table.dart';
+import 'inventory_quick_forms.dart';
 import 'inventory_widgets.dart';
 
+/// «الجرد الفوري» as the owner reviewed it on 2026-11-24: the cards, the three
+/// buttons, the item table and «تنبيهات». Nothing else sits under the table.
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({
     super.key,
@@ -40,6 +41,7 @@ class InventoryScreen extends StatefulWidget {
     this.store = const PendingFinancialCommands(),
     this.refreshGeneration = 0,
     this.syncTicks,
+    this.traderBuilder,
   });
 
   final InventoryGateway gateway;
@@ -54,17 +56,15 @@ class InventoryScreen extends StatefulWidget {
   final int refreshGeneration;
   final Listenable? syncTicks;
 
+  /// Builds «الحسابات» on one trader's account. «تنبيهات» is shown only to
+  /// who may open that page; each alert opens its trader.
+  final Widget Function(BuildContext context, String traderId)? traderBuilder;
+
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
-  final _search = TextEditingController();
-  final _catalogQuery = TextEditingController();
-  final _searchFocus = FocusNode();
-  final _totalsFocus = FocusNode();
-  final _classFocus = FocusNode();
-  final _addFocus = FocusNode();
   late final InventoryCommandFlow _flow = InventoryCommandFlow(
     gateway: widget.gateway,
     statusGateway: widget.statusGateway,
@@ -80,38 +80,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
   bool _messageError = false;
   DayAnchor? _day;
   InventoryTotals? _totals;
-  final List<LotSnapshot> _lots = [];
-  String? _nextCursor;
-  List<ReceiptSnapshot> _deferred = const [];
-  String? _deferredCursor;
-  bool _deferredMissing = false;
-  List<ReceiptSnapshot> _custody = const [];
-  String? _custodyCursor;
-  bool _custodyMissing = false;
-  List<CatalogProduct> _products = const [];
-  String? _productCursor;
-  bool _productsMissing = false;
   List<CatalogDenomination> _denoms = const [];
-  String? _denomCursor;
-  bool _denomsMissing = false;
   List<CatalogCoin> _coins = const [];
-  String? _coinCursor;
-  bool _coinsMissing = false;
-  List<GoldObligationView> _gold = const [];
-  String? _goldCursor;
-  bool _goldMissing = false;
-  List<TraderSummary> _traders = const [];
-  String? _traderCursor;
   Map<String, BigInt> _cash = const {};
-  String? _category;
-  int? _karat;
-  String? _stockClass;
   InventoryItemGrid? _grid;
   bool _gridFailed = false;
-  InventoryTotals? _allTotals;
+  ItemNameStates _itemStates = const {};
+  List<TraderSummary>? _alerts;
   List<int> _karatOrder = List<int>.from(inventoryDefaultKaratOrder);
   bool _karatExpanded = false;
-  final _lotsKey = GlobalKey();
+  List<String> _figureOrder = List<String>.from(inventoryDefaultFigureOrder);
+  DailyLedgerView? _ledgerView;
+  final _scroll = ScrollController();
+  Timer? _reveal;
 
   bool get _writesEnabled =>
       !widget.readOnly && _day != null && !_otherPending && !_inventoryPending;
@@ -132,10 +113,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
       final prefs = await SharedPreferences.getInstance();
       final order = parseInventoryKaratOrder(prefs.getStringList(_orderKey));
       final expanded = prefs.getBool(_expandedKey) ?? false;
+      final figureOrder = parseInventoryFigureOrder(
+        prefs.getStringList(_figureOrderKey),
+      );
       if (!mounted) return;
       setState(() {
         _karatOrder = order;
         _karatExpanded = expanded;
+        _figureOrder = figureOrder;
       });
     } catch (_) {
       // A device preference failure keeps the default order.
@@ -165,41 +150,101 @@ class _InventoryScreenState extends State<InventoryScreen> {
     unawaited(_saveKaratPreferences());
   }
 
-  void _openGridCell(String itemName, int karat) {
-    setState(() {
-      _category = 'worked_jewelry';
-      _karat = karat;
-      _search.text = itemName;
-    });
-    unawaited(_loadAndShowLots());
+  String get _figureOrderKey => 'inventory_figure_order_${widget.shopId}';
+
+  List<InventoryFigure>? get _figures {
+    final totals = _totals;
+    if (totals == null) return null;
+    return orderInventoryFigures(
+      inventoryFigures(
+        [
+          for (final bucket in totals.buckets)
+            (
+              category: bucket.category,
+              karat: bucket.karat,
+              milligrams: bucket.quantities.availableMilligrams,
+              count: bucket.quantities.availableCount,
+            ),
+        ],
+        _cash,
+        // What was received from traders; a server that does not send it
+        // yet leaves the weight the shop still holds for them.
+        traderWeights:
+            totals.traderReceived ??
+            [
+              for (final bucket in totals.buckets)
+                if (bucket.quantities.heldMilligrams > BigInt.zero)
+                  (
+                    karat: bucket.karat,
+                    milligrams: bucket.quantities.heldMilligrams,
+                  ),
+            ],
+      ),
+      _figureOrder,
+    );
   }
 
-  Future<void> _loadAndShowLots() async {
-    await _load();
-    if (!mounted) return;
-    final target = _lotsKey.currentContext;
-    if (target != null && target.mounted) {
-      await Scrollable.ensureVisible(target);
+  Future<void> _chooseFigureOrder() async {
+    final figures = _figures;
+    if (figures == null) return;
+    final next = await showInventoryFigureOrder(context, [
+      for (final figure in figures) (id: figure.id, label: figure.label),
+    ]);
+    if (next == null || !mounted) return;
+    setState(() => _figureOrder = parseInventoryFigureOrder(next));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_figureOrderKey, _figureOrder);
+    } catch (_) {
+      // Not saved on this device; the screen keeps the order for now.
     }
   }
 
-  BigInt? _cashPricePiastresPerGram;
-
-  List<InventoryFigure>? get _figures {
-    final totals = _allTotals;
-    if (totals == null) return null;
-    return inventoryFigures(
-      [
-        for (final bucket in totals.buckets)
+  /// The breakdown behind a detail card, as on the daily ledger's cash card.
+  void _showFigureDetail(String id) {
+    final totals = _totals;
+    if (id == 'cash') {
+      final view = _ledgerView;
+      showDetailSurface(
+        context,
+        title: 'وسائل الدفع',
+        builder: (_) => view == null
+            ? const Text('تعذر تحميل تفاصيل النقدية. حدّث الصفحة.')
+            : LedgerCashBreakdown(view: view, showTitle: false),
+      );
+      return;
+    }
+    if (totals == null) return;
+    final bullion = id.startsWith('bullion');
+    final rows = <InventoryPieceRow>[
+      if (bullion)
+        for (final row in totals.denominationRows)
           (
-            category: bucket.category,
-            karat: bucket.karat,
-            milligrams: bucket.quantities.availableMilligrams,
-            count: bucket.quantities.availableCount,
+            label: row.denominationId == null ? 'سبائك بدون صنف' : row.label,
+            milligrams: row.milligrams,
+            count: row.count,
+          )
+      else
+        for (final row in totals.coinRows)
+          (
+            label: row.coinTypeId == null ? 'جنيهات بدون صنف' : row.label,
+            milligrams: row.milligrams,
+            count: row.count,
           ),
-      ],
-      _cash,
-      cashPricePiastresPerGram: _cashPricePiastresPerGram,
+    ];
+    showDetailSurface(
+      context,
+      title: switch (id) {
+        'bullion_count' => 'عدد السبائك',
+        'bullion_weight' => 'وزن السبائك',
+        'coin_count' => 'عدد الجنيهات',
+        _ => 'وزن الجنيهات',
+      },
+      builder: (_) => InventoryPieceBreakdown(
+        rows: rows,
+        weights: id.endsWith('weight'),
+        emptyText: bullion ? 'لا توجد سبائك.' : 'لا توجد جنيهات.',
+      ),
     );
   }
 
@@ -225,13 +270,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
   @override
   void dispose() {
     widget.syncTicks?.removeListener(_onSync);
-    _search.dispose();
-    _catalogQuery.dispose();
-    _searchFocus.dispose();
-    _totalsFocus.dispose();
-    _classFocus.dispose();
-    _addFocus.dispose();
+    _reveal?.cancel();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// «تنبيهات» is the last thing on the page: once it has opened, scroll to
+  /// the end so its lines are not left under the edge of the screen.
+  void _revealAlerts() {
+    _reveal?.cancel();
+    var ticks = 0;
+    // The section grows while it opens, so look again until the end stops
+    // moving (three looks at most).
+    _reveal = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      ticks++;
+      if (!mounted || !_scroll.hasClients || ticks > 3) {
+        timer.cancel();
+        return;
+      }
+      final end = _scroll.position.maxScrollExtent;
+      if ((end - _scroll.offset).abs() < 1) {
+        if (ticks > 1) timer.cancel();
+        return;
+      }
+      _scroll.animateTo(
+        end,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   Future<DayAnchor?> _readDay() async {
@@ -253,6 +320,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
       widget.userId == userId &&
       widget.shopId == shopId;
 
+  /// Every trader whose weight was not added to stock, across all pages.
+  Future<List<TraderSummary>> _readAlerts(String userId) async {
+    final pending = <TraderSummary>[];
+    String? cursor;
+    for (var page = 0; page < 40; page++) {
+      final traders = await widget.gateway.traders(
+        callerUserId: userId,
+        cursor: cursor,
+      );
+      pending.addAll(
+        traders.items.where(
+          (trader) => trader.pendingReceiptCount > BigInt.zero,
+        ),
+      );
+      cursor = traders.nextCursor;
+      if (cursor == null) break;
+    }
+    return pending;
+  }
+
   Future<void> _load() async {
     if (_reloadInFlight) {
       _reloadPending = true;
@@ -269,15 +356,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       });
       DayAnchor? day;
       InventoryTotals? totals;
-      LotPage? lots;
-      ReceiptPage? deferred;
-      ReceiptPage? custody;
-      ReadPage<CatalogProduct>? products;
       ReadPage<CatalogDenomination>? denoms;
       ReadPage<CatalogCoin>? coins;
-      ReadPage<GoldObligationView>? gold;
-      TraderPage? traders;
       var cash = <String, BigInt>{};
+      DailyLedgerView? ledgerView;
       String? message;
       var otherPending = false;
       var inventoryPending = false;
@@ -318,52 +400,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
         message ??= inventoryFailureCopy('storage');
       }
       try {
-        final query = _search.text.trim();
-        final catalog = _catalogQuery.text.trim();
-        totals = await widget.gateway.totals(
-          callerUserId: userId,
-          category: _category,
-          karat: _karat,
-        );
+        totals = await widget.gateway.totals(callerUserId: userId);
         if (!_same(generation, userId, shopId)) return;
-        lots = await widget.gateway.lots(
-          callerUserId: userId,
-          category: _category,
-          karat: _karat,
-          stockClass: _stockClass,
-          query: query.isEmpty ? null : query,
-        );
+        denoms = await widget.gateway.denominations(callerUserId: userId);
         if (!_same(generation, userId, shopId)) return;
-        deferred = await widget.gateway.receipts(
-          callerUserId: userId,
-          ownerKind: 'shop',
-          recognition: 'deferred',
-        );
-        if (!_same(generation, userId, shopId)) return;
-        custody = await widget.gateway.receipts(
-          callerUserId: userId,
-          ownerKind: 'trader',
-          recognition: 'custody',
-        );
-        if (!_same(generation, userId, shopId)) return;
-        products = await widget.gateway.products(
-          callerUserId: userId,
-          query: catalog.isEmpty ? null : catalog,
-        );
-        if (!_same(generation, userId, shopId)) return;
-        denoms = await widget.gateway.denominations(
-          callerUserId: userId,
-          query: catalog.isEmpty ? null : catalog,
-        );
-        if (!_same(generation, userId, shopId)) return;
-        coins = await widget.gateway.coins(
-          callerUserId: userId,
-          query: catalog.isEmpty ? null : catalog,
-        );
-        if (!_same(generation, userId, shopId)) return;
-        gold = await widget.gateway.goldObligations(callerUserId: userId);
-        if (!_same(generation, userId, shopId)) return;
-        traders = await widget.gateway.traders(callerUserId: userId);
+        coins = await widget.gateway.coins(callerUserId: userId);
       } on InventoryReadException catch (error) {
         if (!_same(generation, userId, shopId)) return;
         if (error.code == 'discarded') {
@@ -381,7 +422,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       }
       try {
         final view = await widget.statusGateway.ledger(callerUserId: userId);
-        if (_same(generation, userId, shopId)) cash = _cashMap(view);
+        if (_same(generation, userId, shopId)) {
+          cash = _cashMap(view);
+          ledgerView = view;
+        }
       } catch (_) {
         if (!_same(generation, userId, shopId)) return;
       }
@@ -393,72 +437,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
         gridFailed = true;
       }
       if (!_same(generation, userId, shopId)) return;
-      InventoryTotals? allTotals = _category == null && _karat == null
-          ? totals
-          : null;
-      if (allTotals == null) {
+      final itemStates = await readItemNameStates(widget.gateway, userId);
+      if (!_same(generation, userId, shopId)) return;
+      List<TraderSummary>? alerts;
+      if (widget.traderBuilder != null) {
         try {
-          allTotals = await widget.gateway.totals(callerUserId: userId);
+          alerts = await _readAlerts(userId);
         } catch (_) {
-          allTotals = null;
+          alerts = null;
         }
         if (!_same(generation, userId, shopId)) return;
       }
-      if (!_same(generation, userId, shopId)) return;
       setState(() {
         _loading = false;
         _day = day;
         if (totals != null) _totals = totals;
         if (grid != null) _grid = grid;
         _gridFailed = gridFailed;
-        if (allTotals != null) _allTotals = allTotals;
-        if (lots != null) {
-          _lots
-            ..clear()
-            ..addAll(lots.items);
-          _nextCursor = lots.nextCursor;
-        }
-        if (deferred != null) {
-          _deferredMissing = !deferred.available;
-          _deferred = deferred.items ?? _deferred;
-          _deferredCursor = deferred.available
-              ? deferred.nextCursor
-              : _deferredCursor;
-        }
-        if (custody != null) {
-          _custodyMissing = !custody.available;
-          _custody = custody.items ?? _custody;
-          _custodyCursor = custody.available
-              ? custody.nextCursor
-              : _custodyCursor;
-        }
-        if (products != null) {
-          _productsMissing = !products.available;
-          _products = products.items ?? _products;
-          _productCursor = products.available
-              ? products.nextCursor
-              : _productCursor;
-        }
-        if (denoms != null) {
-          _denomsMissing = !denoms.available;
-          _denoms = denoms.items ?? _denoms;
-          _denomCursor = denoms.available ? denoms.nextCursor : _denomCursor;
-        }
-        if (coins != null) {
-          _coinsMissing = !coins.available;
-          _coins = coins.items ?? _coins;
-          _coinCursor = coins.available ? coins.nextCursor : _coinCursor;
-        }
-        if (gold != null) {
-          _goldMissing = !gold.available;
-          _gold = gold.items ?? _gold;
-          _goldCursor = gold.available ? gold.nextCursor : _goldCursor;
-        }
-        if (traders != null) {
-          _traders = traders.items;
-          _traderCursor = traders.nextCursor;
-        }
+        _itemStates = itemStates;
+        _alerts = alerts;
+        if (denoms != null) _denoms = denoms.items ?? _denoms;
+        if (coins != null) _coins = coins.items ?? _coins;
         _cash = cash;
+        _ledgerView = ledgerView;
         _otherPending = otherPending;
         _inventoryPending = inventoryPending;
         _message = message ?? _closedCopy(day);
@@ -486,8 +487,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Map<String, BigInt> _cashMap(DailyLedgerView view) {
     final map = <String, BigInt>{};
     for (final line in view.cash) {
-      final parsed = Piastres.parseWire(line.piastres);
-      if (parsed is Accepted<Piastres>) map[line.method] = parsed.value.value;
+      final parsed = parseSignedBalance(line.piastres);
+      if (parsed != null) map[line.method] = parsed;
     }
     return map;
   }
@@ -501,6 +502,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return _day;
     }
   }
+
+  /// Names on the table that still hold weight or pieces.
+  Set<String> get _stockedNames => {
+    for (final row in _grid?.rows ?? const <InventoryGridRow>[])
+      if (row.cells.values.any(
+        (cell) => cell.milligrams != BigInt.zero || cell.count != BigInt.zero,
+      ))
+        row.itemName,
+  };
 
   InventoryFormScope get _scope => InventoryFormScope(
     flow: _flow,
@@ -518,6 +528,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => page));
     if (saved == true) await _load();
+  }
+
+  Future<void> _openTrader(String traderId) async {
+    final builder = widget.traderBuilder;
+    if (builder == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (context) => builder(context, traderId)),
+    );
+    if (mounted) await _load();
   }
 
   Future<void> _retryPending() async {
@@ -555,48 +574,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
     });
   }
 
-  Future<void> _moreLots() async {
-    final cursor = _nextCursor;
-    if (cursor == null || _loading) return;
-    final generation = _generation;
-    final userId = widget.userId;
-    final shopId = widget.shopId;
-    try {
-      final page = await widget.gateway.lots(
-        callerUserId: userId,
-        category: _category,
-        karat: _karat,
-        stockClass: _stockClass,
-        query: _search.text.trim().isEmpty ? null : _search.text.trim(),
-        cursor: cursor,
-      );
-      if (!_same(generation, userId, shopId)) return;
-      setState(() {
-        _lots.addAll(page.items);
-        _nextCursor = page.nextCursor;
-      });
-    } on InventoryReadException catch (error) {
-      if (!_same(generation, userId, shopId)) return;
-      setState(() {
-        _message = inventoryFailureCopy(error.code ?? 'unavailable');
-        _messageError = true;
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final totals = _totals == null ? null : _sum(_totals);
+    final figures = _figures;
+    final grid = _grid;
     return InventoryPage(
       title: 'الجرد الفوري',
+      scrollController: _scroll,
       children: [
         if (_loading) const LinearProgressIndicator(),
-        if (_productsMissing || _coinsMissing)
-          const InventoryNotice(
-            message:
-                'تعذر تحميل بعض خيارات الكتالوج. حدّث الاتصال قبل اختيار هوية جديدة.',
-            error: true,
-          ),
         if (_message != null) ...[
           InventoryNotice(message: _message!, error: _messageError),
           const SizedBox(height: 12),
@@ -607,16 +593,64 @@ class _InventoryScreenState extends State<InventoryScreen> {
             onPressed: _retryPending,
             child: const Text('التحقق من العملية المعلّقة'),
           ),
-        if (_figures != null) ...[
+        if (figures != null) ...[
           InventoryFigureCarousel(
-            figures: _figures!,
-            onCashPrice: (price) =>
-                setState(() => _cashPricePiastresPerGram = price),
+            figures: figures,
+            onDetail: _showFigureDetail,
+            onReorder: _chooseFigureOrder,
           ),
           const SizedBox(height: 16),
         ],
+        // The owner's three buttons above the table (feedback of 2026-11-24).
+        Row(
+          key: const Key('inventory-quick-actions'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _quickAction(
+                'إضافة أو تعديل وزنة',
+                const Key('inventory-weight'),
+                () => _open(
+                  WeightAdjustForm(
+                    scope: _scope,
+                    itemNames: _stockedNames.toList(),
+                    itemStates: _itemStates,
+                    denominations: _denoms,
+                    coins: _coins,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppTokens.spaceSm),
+            Expanded(
+              child: _quickAction(
+                'إضافة أو حذف صنف',
+                const Key('inventory-item-edit'),
+                () => _open(
+                  ItemEditForm(
+                    scope: _scope,
+                    itemNames: _stockedNames.toList(),
+                    itemStates: _itemStates,
+                    stockedNames: _stockedNames,
+                    denominations: _denoms,
+                    coins: _coins,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppTokens.spaceSm),
+            Expanded(
+              child: _quickAction(
+                'إضافة أو تعديل نقدية',
+                const Key('inventory-cash-adjust'),
+                () => _open(CashAdjustForm(scope: _scope)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTokens.spaceMd),
         InventoryItemGridView(
-          grid: _grid,
+          grid: grid == null ? null : applyItemNameStates(grid, _itemStates),
           order: _karatOrder,
           expanded: _karatExpanded,
           loading: _loading,
@@ -627,1073 +661,116 @@ class _InventoryScreenState extends State<InventoryScreen> {
             unawaited(_saveKaratPreferences());
           },
           onOrder: _chooseKaratOrder,
-          onCell: _openGridCell,
         ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('inventory-search'),
-          controller: _search,
-          focusNode: _searchFocus,
-          maxLength: 120,
-          textInputAction: TextInputAction.search,
-          decoration: ledgerFieldDecoration(context, label: 'بحث في الدفعات')
-              .copyWith(
-                counterText: '',
-                suffixIcon: IconButton(
-                  key: const Key('inventory-search-go'),
-                  tooltip: 'بحث',
-                  onPressed: _load,
-                  icon: const Icon(Icons.search),
-                ),
-              ),
-          onSubmitted: (_) => _load(),
-        ),
-        const SizedBox(height: 16),
-        _filterBlock(),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          key: const Key('inventory-new-item'),
-          onPressed: _writesEnabled
-              ? () => _open(CatalogProductForm(scope: _scope))
-              : null,
-          icon: const Icon(Icons.add),
-          label: const Text('صنف جديد'),
-        ),
-        const SizedBox(height: 16),
-        Focus(
-          focusNode: _totalsFocus,
-          child: Column(
-            key: const Key('inventory-totals'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (totals == null)
-                const Text('لم تُحمّل أرصدة مؤكدة في هذه القراءة.')
-              else ...[
-                _cashCard(),
-                const SizedBox(height: AppTokens.spaceSm),
-                _quantityBoard(totals),
-                if (_totals != null) ...[
-                  const SizedBox(height: AppTokens.spaceSm),
-                  _metricRowCard(
-                    keyName: 'inventory-held-original',
-                    label: 'وزنة التجار الأصلية',
-                    value: '${gramsOf(_totals!.originalHeldMilligrams)} جرام',
-                  ),
-                  ..._karatBreakdown(_totals!),
-                  if (_totals!.denominationRows.isNotEmpty) ...[
-                    const SizedBox(height: AppTokens.spaceSm),
-                    _sectionCard(
-                      keyName: 'inventory-bullion-section',
-                      title: 'السبائك',
-                      children: [
-                        for (final row in _totals!.denominationRows)
-                          _factLine(
-                            key: Key(
-                              'inventory-bullion-${row.denominationId ?? 'none'}',
-                            ),
-                            title: row.label,
-                            value:
-                                '${gramsOf(row.milligrams)} جرام — ${row.count} قطعة'
-                                '${row.nominalMilligrams > BigInt.zero ? ' — اسمي ${gramsOf(row.nominalMilligrams)}' : ''}',
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (_totals!.coinRows.isNotEmpty) ...[
-                    const SizedBox(height: AppTokens.spaceSm),
-                    _sectionCard(
-                      keyName: 'inventory-coin-section',
-                      title: 'الجنيهات',
-                      children: [
-                        for (final row in _totals!.coinRows)
-                          _factLine(
-                            key: Key(
-                              'inventory-coin-${row.coinTypeId ?? 'none'}',
-                            ),
-                            title: row.label,
-                            value:
-                                '${gramsOf(row.milligrams)} جرام — ${row.count} قطعة'
-                                '${row.nominalMilligrams == null ? '' : ' — اسمي ${gramsOf(row.nominalMilligrams!)}'}',
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ],
-            ],
-          ),
-        ),
-        if (_deferredMissing || _custodyMissing)
-          const Text(
-            'قائمة الاستلام غير متاحة في هذا الاتصال. الاعتراف والربط والنقل متوقفان.',
-          ),
-        if (_denomsMissing)
-          const Text('كتالوج الفئات غير متاح. يمكن الحفظ دون وزن اسمي.'),
-        const SizedBox(height: 8),
-        Text(
-          'الدفعات',
-          key: _lotsKey,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        if (_lots.isEmpty && !_loading)
-          Text(
-            'لا توجد دفعات مطابقة.',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.5,
-            ),
-          )
-        else if (_lots.isNotEmpty)
-          InventoryLotsTable(
-            lots: _lots,
-            onOpen: (lot) => _open(
-              LotHistoryPage(
-                gateway: widget.gateway,
-                userId: widget.userId,
-                lot: lot,
-              ),
-            ),
-          ),
-        if (_nextCursor != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: _moreLots,
-            child: const Text('المزيد من الدفعات'),
+        if (widget.traderBuilder != null) ...[
+          const SizedBox(height: AppTokens.spaceMd),
+          InventoryAlerts(
+            traders: _alerts,
+            onOpen: _openTrader,
+            onOpened: _revealAlerts,
           ),
         ],
-        const SizedBox(height: 20),
-        Text('العمليات', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        _action('إضافة مخزون', const Key('inventory-add'), _addFocus, () {
-          _open(
-            InventoryAdditionForm(
-              scope: _scope,
-              denominations: _denoms,
-              coins: _coins,
-              products: _products,
-              denominationCursor: _denomCursor,
-              coinCursor: _coinCursor,
-              productCursor: _productCursor,
-            ),
-          );
-        }),
-        _action('إزالة من المتاح', const Key('inventory-remove'), null, () {
-          _open(InventoryRemovalForm(scope: _scope, lots: _lots));
-        }, filled: false),
-        _operationGroup(
-          title: 'تعديل المخزون',
-          children: [
-            _action('تصحيح جرد', const Key('inventory-correct'), null, () {
-              _open(
-                InventoryCorrectionForm(
-                  scope: _scope,
-                  lots: _lots,
-                  cashBalances: _cash,
-                ),
-              );
-            }, filled: false),
-            _action(
-              'تحويل فئة مع بقاء العيار',
-              const Key('inventory-convert'),
-              null,
-              () {
-                _open(InventoryConversionForm(scope: _scope, lots: _lots));
-              },
-              filled: false,
-            ),
-            _action(
-              'بيع دفعة محددة',
-              const Key('inventory-lot-sale'),
-              null,
-              () {
-                _open(
-                  ExplicitLotSaleForm(
-                    scope: _scope,
-                    lots: _lots,
-                    nextCursor: _nextCursor,
-                  ),
-                );
-              },
-              filled: false,
-            ),
-          ],
-        ),
-        _operationGroup(
-          title: 'الحسابات',
-          children: [
-            _action('استلام ذهب', const Key('inventory-receipt'), null, () {
-              _open(
-                InventoryReceiptForm(
-                  scope: _scope,
-                  traders: _traders,
-                  denominations: _denoms,
-                  coins: _coins,
-                ),
-              );
-            }, filled: false),
-            _action(
-              'اعتراف بكمية معلقة',
-              const Key('inventory-recognize'),
-              null,
-              () {
-                _open(
-                  InventoryRecognitionForm(
-                    scope: _scope,
-                    receipts: _deferred,
-                    nextCursor: _deferredCursor,
-                    loadOlder: (cursor) => widget.gateway.receipts(
-                      callerUserId: widget.userId,
-                      ownerKind: 'shop',
-                      recognition: 'deferred',
-                      cursor: cursor,
-                    ),
-                  ),
-                );
-              },
-              enabled: _writesEnabled && !_deferredMissing,
-              filled: false,
-            ),
-            if (_deferredCursor != null)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'الاعتراف يعرض صفحة الاستلامات المعلقة فقط. استخدم استلامات أقدم داخل النموذج.',
-                ),
-              ),
-            _action(
-              'ربط يدوي باستلام',
-              const Key('inventory-link'),
-              null,
-              () {
-                _open(
-                  InventoryManualLinkForm(
-                    scope: _scope,
-                    receipts: _deferred,
-                    lots: _lots,
-                    nextCursor: _deferredCursor,
-                    loadOlder: (cursor) => widget.gateway.receipts(
-                      callerUserId: widget.userId,
-                      ownerKind: 'shop',
-                      recognition: 'deferred',
-                      cursor: cursor,
-                    ),
-                  ),
-                );
-              },
-              enabled: _writesEnabled && !_deferredMissing,
-              filled: false,
-            ),
-            _action(
-              'نقل ملكية الأمانة',
-              const Key('inventory-transfer'),
-              null,
-              () {
-                _open(
-                  OwnershipTransferForm(
-                    scope: _scope,
-                    receipts: _custody,
-                    nextCursor: _custodyCursor,
-                    loadOlder: (cursor) => widget.gateway.receipts(
-                      callerUserId: widget.userId,
-                      ownerKind: 'trader',
-                      recognition: 'custody',
-                      cursor: cursor,
-                    ),
-                  ),
-                );
-              },
-              enabled: _writesEnabled && !_custodyMissing,
-              filled: false,
-            ),
-            _action(
-              'شراء مقابل ذهب',
-              const Key('inventory-gold-buy'),
-              null,
-              () {
-                _open(
-                  GoldAcquisitionForm(
-                    scope: _scope,
-                    traders: _traders,
-                    traderCursor: _traderCursor,
-                    loadTraders: (cursor) => widget.gateway.traders(
-                      callerUserId: widget.userId,
-                      cursor: cursor,
-                    ),
-                  ),
-                );
-              },
-              filled: false,
-            ),
-            _action(
-              'تسوية مستحق ذهبي',
-              const Key('inventory-gold-settle'),
-              null,
-              () {
-                _open(
-                  GoldSettlementForm(
-                    scope: _scope,
-                    obligations: _gold,
-                    lots: _lots,
-                    nextCursor: _goldCursor,
-                    loadOlder: (cursor) => widget.gateway.goldObligations(
-                      callerUserId: widget.userId,
-                      cursor: cursor,
-                    ),
-                  ),
-                );
-              },
-              enabled: _writesEnabled && !_goldMissing,
-              filled: false,
-            ),
-            if (_goldMissing)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text('مستحقات الذهب غير متاحة في هذا الاتصال.'),
-              ),
-          ],
-        ),
-        _operationGroup(
-          title: 'الكتالوج',
-          children: [
-            TextField(
-              key: const Key('inventory-catalog-search'),
-              controller: _catalogQuery,
-              maxLength: 120,
-              textInputAction: TextInputAction.search,
-              decoration:
-                  ledgerFieldDecoration(
-                    context,
-                    label: 'بحث في الكتالوج',
-                  ).copyWith(
-                    counterText: '',
-                    suffixIcon: IconButton(
-                      key: const Key('inventory-catalog-go'),
-                      tooltip: 'بحث في الكتالوج',
-                      onPressed: _loading ? null : _load,
-                      icon: const Icon(Icons.search),
-                    ),
-                  ),
-              onSubmitted: (_) => _load(),
-            ),
-            OlderPageControl(
-              count: _products.length,
-              noun: 'منتجات',
-              nextCursor: _productCursor,
-              onOlder: () => _moreCatalog(_MoreCatalog.products),
-              controlKey: const Key('inventory-products-older'),
-            ),
-            OlderPageControl(
-              count: _denoms.length,
-              noun: 'فئات سبائك',
-              nextCursor: _denomCursor,
-              onOlder: () => _moreCatalog(_MoreCatalog.denominations),
-              controlKey: const Key('inventory-denoms-older'),
-            ),
-            OlderPageControl(
-              count: _coins.length,
-              noun: 'جنيهات',
-              nextCursor: _coinCursor,
-              onOlder: () => _moreCatalog(_MoreCatalog.coins),
-              controlKey: const Key('inventory-coins-older'),
-            ),
-            const SizedBox(height: 8),
-            _action(
-              'فئة سبيكة اسمية',
-              const Key('inventory-denomination'),
-              null,
-              () {
-                _open(DenominationForm(scope: _scope, coin: false));
-              },
-              filled: false,
-            ),
-            _action('نوع عملة', const Key('inventory-coin'), null, () {
-              _open(DenominationForm(scope: _scope, coin: true));
-            }, filled: false),
-          ],
-        ),
       ],
     );
   }
 
-  Widget _filterBlock() {
-    final karats = karatsFor(_category ?? 'scrap');
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('تصفية الدفعات', style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppTokens.spaceSm),
-        Text(
-          'الفئة',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 6),
-        _chipWrap(
-          key: Key('inventory-category-${_category ?? 'all'}'),
-          children: [
-            _choiceChip(
-              label: 'الكل',
-              selected: _category == null,
-              onSelected: () => _selectCategory(null),
-            ),
-            for (final category in const [
-              'worked_jewelry',
-              'bullion',
-              'coin',
-              'scrap',
-            ])
-              _choiceChip(
-                label: inventoryCategoryLabel(category),
-                selected: _category == category,
-                onSelected: () => _selectCategory(category),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppTokens.spaceSm),
-        Text(
-          'العيار',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 6),
-        _chipWrap(
-          key: Key('inventory-karat-${_category ?? 'all'}-${_karat ?? 0}'),
-          children: [
-            _choiceChip(
-              label: 'الكل',
-              selected: _karat == null,
-              onSelected: () => _selectKarat(null),
-            ),
-            for (final karat in karats)
-              _choiceChip(
-                label: '$karat',
-                selected: _karat == karat,
-                onSelected: () => _selectKarat(karat),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppTokens.spaceSm),
-        Text(
-          'الحيازة',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 6),
-        _chipWrap(
-          key: const Key('inventory-class'),
-          focusNode: _classFocus,
-          children: [
-            _choiceChip(
-              label: 'الكل',
-              selected: _stockClass == null,
-              onSelected: () => _selectClass(null),
-            ),
-            _choiceChip(
-              label: 'متاح',
-              selected: _stockClass == StockClass.ownedAvailable.code,
-              onSelected: () => _selectClass(StockClass.ownedAvailable.code),
-            ),
-            _choiceChip(
-              label: 'معلق',
-              selected: _stockClass == StockClass.ownedPending.code,
-              onSelected: () => _selectClass(StockClass.ownedPending.code),
-            ),
-            _choiceChip(
-              label: 'أمانة',
-              selected: _stockClass == StockClass.traderCustody.code,
-              onSelected: () => _selectClass(StockClass.traderCustody.code),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  void _selectCategory(String? value) {
-    setState(() {
-      _category = value;
-      final allowed = value == null ? null : karatsFor(value);
-      if (allowed != null && _karat != null && !allowed.contains(_karat)) {
-        _karat = null;
-      }
-    });
-    _load();
-  }
-
-  void _selectKarat(int? value) {
-    setState(() => _karat = value);
-    _load();
-  }
-
-  void _selectClass(String? value) {
-    setState(() => _stockClass = value);
-    _load();
-  }
-
-  Widget _chipWrap({
-    required Key key,
-    required List<Widget> children,
-    FocusNode? focusNode,
-  }) {
-    final chips = Wrap(key: key, spacing: 8, runSpacing: 8, children: children);
-    if (focusNode == null) return chips;
-    return Focus(
-      focusNode: focusNode,
-      canRequestFocus: false,
-      skipTraversal: true,
-      child: chips,
-    );
-  }
-
-  Widget _choiceChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-      materialTapTargetSize: MaterialTapTargetSize.padded,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    );
-  }
-
-  Widget _operationGroup({
-    required String title,
-    required List<Widget> children,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTokens.spaceSm),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: ExpansionTile(
-          title: Text(title),
-          tilePadding: const EdgeInsets.symmetric(
-            horizontal: AppTokens.spaceMd,
-          ),
-          // The first child may be a field whose label floats above its
-          // border; with no top inset the tile clipped it («بحث في الكتالوج»).
-          childrenPadding: const EdgeInsets.fromLTRB(
-            AppTokens.spaceMd,
-            AppTokens.spaceMd,
-            AppTokens.spaceMd,
-            AppTokens.spaceMd,
-          ),
-          children: children,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _moreCatalog(_MoreCatalog kind) async {
-    final userId = widget.userId;
-    final generation = _generation;
-    try {
-      switch (kind) {
-        case _MoreCatalog.products:
-          final page = await widget.gateway.products(
-            callerUserId: userId,
-            query: _catalogQuery.text.trim().isEmpty
-                ? null
-                : _catalogQuery.text.trim(),
-            cursor: _productCursor,
-          );
-          if (!_same(generation, userId, widget.shopId) || !page.available) {
-            return;
-          }
-          setState(() {
-            _products = [..._products, ...?page.items];
-            _productCursor = page.nextCursor;
-          });
-        case _MoreCatalog.denominations:
-          final page = await widget.gateway.denominations(
-            callerUserId: userId,
-            query: _catalogQuery.text.trim().isEmpty
-                ? null
-                : _catalogQuery.text.trim(),
-            cursor: _denomCursor,
-          );
-          if (!_same(generation, userId, widget.shopId) || !page.available) {
-            return;
-          }
-          setState(() {
-            _denoms = [..._denoms, ...?page.items];
-            _denomCursor = page.nextCursor;
-          });
-        case _MoreCatalog.coins:
-          final page = await widget.gateway.coins(
-            callerUserId: userId,
-            query: _catalogQuery.text.trim().isEmpty
-                ? null
-                : _catalogQuery.text.trim(),
-            cursor: _coinCursor,
-          );
-          if (!_same(generation, userId, widget.shopId) || !page.available) {
-            return;
-          }
-          setState(() {
-            _coins = [..._coins, ...?page.items];
-            _coinCursor = page.nextCursor;
-          });
-      }
-    } on InventoryReadException catch (error) {
-      if (!_same(generation, userId, widget.shopId)) return;
-      if (error.code == 'discarded') {
-        setState(() {
-          _message = inventoryFailureCopy('discarded');
-          _messageError = true;
-        });
-      }
-    }
-  }
-
-  Widget _action(
-    String label,
-    Key key,
-    FocusNode? focusNode,
-    VoidCallback onPressed, {
-    bool? enabled,
-    bool filled = true,
-  }) {
-    final callback = (enabled ?? _writesEnabled) ? onPressed : null;
-    final child = Text(label);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: filled
-          ? FilledButton(
-              key: key,
-              focusNode: focusNode,
-              onPressed: callback,
-              child: child,
-            )
-          : OutlinedButton(
-              key: key,
-              focusNode: focusNode,
-              onPressed: callback,
-              child: child,
-            ),
-    );
-  }
-
-  Widget _cashCard() {
-    final theme = Theme.of(context);
-    final methods = CashMethod.canonicalOrder;
-    return Card(
-      key: const Key('inventory-cash'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('النقدية المتاحة', style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppTokens.spaceMd),
-            for (var row = 0; row < methods.length; row += 2) ...[
-              if (row > 0) const SizedBox(height: AppTokens.spaceMd),
-              Row(
-                children: [
-                  Expanded(child: _cashCell(methods[row])),
-                  const SizedBox(width: AppTokens.spaceMd),
-                  Expanded(
-                    child: row + 1 < methods.length
-                        ? _cashCell(methods[row + 1])
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cashCell(CashMethod method) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          cashMethodLabel(method),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          poundsOf(_cash[method.code] ?? BigInt.zero),
-          key: Key('inventory-cash-${method.code}'),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _quantityBoard(QuantityTriple totals) {
-    final theme = Theme.of(context);
-    final rows = [
-      (
-        'inventory-available',
-        'المتاح للبيع',
-        totals.availableMilligrams,
-        totals.availableCount,
-      ),
-      (
-        'inventory-pending',
-        'بانتظار الاعتراف',
-        totals.pendingMilligrams,
-        totals.pendingCount,
-      ),
-      (
-        'inventory-held',
-        'أمانة التجار الحالية',
-        totals.heldMilligrams,
-        totals.heldCount,
-      ),
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('أرصدة الذهب', style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppTokens.spaceSm),
-            for (var index = 0; index < rows.length; index++) ...[
-              if (index > 0) ...[
-                const SizedBox(height: AppTokens.spaceSm),
-                Divider(
-                  height: 1,
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.7,
-                  ),
-                ),
-                const SizedBox(height: AppTokens.spaceSm),
-              ],
-              _goldMetricRow(
-                keyName: rows[index].$1,
-                label: rows[index].$2,
-                milligrams: rows[index].$3,
-                count: rows[index].$4,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _goldMetricRow({
-    required String keyName,
-    required String label,
-    required BigInt milligrams,
-    required BigInt? count,
-  }) {
-    final theme = Theme.of(context);
-    return KeyedSubtree(
-      key: Key(keyName),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
-            ),
-          ),
-          const SizedBox(width: AppTokens.spaceSm),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${gramsOf(milligrams)} جرام',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (count != null)
-                Text(
-                  '$count قطعة',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metricRowCard({
-    required String keyName,
-    required String label,
-    required String value,
-  }) {
-    final theme = Theme.of(context);
-    return Card(
-      key: Key(keyName),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMd),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
-            const SizedBox(width: AppTokens.spaceSm),
-            Text(
-              value,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _factLine({
-    required Key key,
-    required String title,
-    required String value,
-  }) {
-    final theme = Theme.of(context);
-    return Padding(
+  Widget _quickAction(String label, Key key, VoidCallback onPressed) {
+    return FilledButton(
       key: key,
-      padding: const EdgeInsets.symmetric(vertical: AppTokens.spaceSm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
-            ),
-          ),
-          const SizedBox(width: AppTokens.spaceSm),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
+      onPressed: _writesEnabled ? onPressed : null,
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       ),
+      child: Text(label, textAlign: TextAlign.center),
     );
   }
-
-  Widget _sectionCard({
-    required String keyName,
-    required String title,
-    required List<Widget> children,
-  }) {
-    final theme = Theme.of(context);
-    return Card(
-      key: Key(keyName),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppTokens.spaceSm),
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0)
-                Divider(
-                  height: 1,
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.7,
-                  ),
-                ),
-              children[index],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _karatBreakdown(InventoryTotals totals) {
-    final jewelry = [
-      for (final bucket in totals.buckets)
-        if (bucket.category == 'worked_jewelry' &&
-            bucket.quantities.availableMilligrams > BigInt.zero)
-          bucket,
-    ];
-    final scrap = [
-      for (final bucket in totals.buckets)
-        if (bucket.category == 'scrap' &&
-            (bucket.quantities.availableMilligrams > BigInt.zero ||
-                bucket.quantities.heldMilligrams > BigInt.zero))
-          bucket,
-    ];
-    if (jewelry.isEmpty && scrap.isEmpty) return const [];
-    return [
-      if (jewelry.isNotEmpty) ...[
-        const SizedBox(height: AppTokens.spaceSm),
-        _sectionCard(
-          keyName: 'inventory-jewelry-section',
-          title: 'الأصناف حسب العيار — تفصيل',
-          children: [
-            for (final bucket in jewelry)
-              _factLine(
-                key: Key('inventory-jewelry-${bucket.karat}'),
-                title: 'عيار ${bucket.karat}',
-                value:
-                    '${gramsOf(bucket.quantities.availableMilligrams)} جرام'
-                    '${bucket.quantities.availableCount == null ? '' : ' — ${bucket.quantities.availableCount} قطعة'}',
-              ),
-          ],
-        ),
-      ],
-      if (scrap.isNotEmpty) ...[
-        const SizedBox(height: AppTokens.spaceSm),
-        _sectionCard(
-          keyName: 'inventory-scrap-section',
-          title: 'الكسر',
-          children: [
-            for (final bucket in scrap)
-              _factLine(
-                key: Key('inventory-scrap-${bucket.karat}'),
-                title: 'كسر عيار ${bucket.karat}',
-                value:
-                    'متاح ${gramsOf(bucket.quantities.availableMilligrams)} جرام'
-                    '${bucket.quantities.heldMilligrams > BigInt.zero ? ' — أمانة ${gramsOf(bucket.quantities.heldMilligrams)}' : ''}',
-              ),
-          ],
-        ),
-      ],
-    ];
-  }
 }
 
-QuantityTriple _sum(InventoryTotals? totals) {
-  var available = BigInt.zero;
-  var pending = BigInt.zero;
-  var held = BigInt.zero;
-  BigInt? availableCount;
-  BigInt? pendingCount;
-  BigInt? heldCount;
-  for (final bucket in totals?.buckets ?? const <InventoryBucket>[]) {
-    final row = bucket.quantities;
-    available += row.availableMilligrams;
-    pending += row.pendingMilligrams;
-    held += row.heldMilligrams;
-    availableCount = _addCount(availableCount, row.availableCount);
-    pendingCount = _addCount(pendingCount, row.pendingCount);
-    heldCount = _addCount(heldCount, row.heldCount);
-  }
-  return QuantityTriple(
-    availableMilligrams: available,
-    pendingMilligrams: pending,
-    heldMilligrams: held,
-    availableCount: availableCount,
-    pendingCount: pendingCount,
-    heldCount: heldCount,
-  );
-}
-
-enum _MoreCatalog { products, denominations, coins }
-
-BigInt? _addCount(BigInt? total, BigInt? next) {
-  if (next == null) return total;
-  return (total ?? BigInt.zero) + next;
-}
-
-class LotHistoryPage extends StatefulWidget {
-  const LotHistoryPage({
+/// «تنبيهات» under the table: closed until tapped, with a red count, and one
+/// line for each trader whose weight was not added to stock. A line opens
+/// «الحسابات». [traders] is null when the list could not be read.
+class InventoryAlerts extends StatelessWidget {
+  const InventoryAlerts({
     super.key,
-    required this.gateway,
-    required this.userId,
-    required this.lot,
+    required this.traders,
+    required this.onOpen,
+    this.onOpened,
   });
 
-  final InventoryGateway gateway;
-  final String userId;
-  final LotSnapshot lot;
+  final List<TraderSummary>? traders;
 
-  @override
-  State<LotHistoryPage> createState() => _LotHistoryPageState();
-}
+  /// Opens the account of the trader the alert names.
+  final ValueChanged<String> onOpen;
 
-class _LotHistoryPageState extends State<LotHistoryPage> {
-  List<MovementLine> _items = const [];
-  String? _message;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final page = await widget.gateway.movements(
-        callerUserId: widget.userId,
-        lotId: widget.lot.id,
-      );
-      if (!mounted) return;
-      setState(() {
-        _items = page.items;
-        _loading = false;
-        _message = page.items.isEmpty
-            ? 'لا توجد حركة مسجلة لهذه الدفعة.'
-            : null;
-      });
-    } on InventoryReadException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _message = inventoryFailureCopy(error.code ?? 'unavailable');
-      });
-    }
-  }
+  /// Called when the section opens, so the page can bring it into view.
+  final VoidCallback? onOpened;
 
   @override
   Widget build(BuildContext context) {
-    final lot = widget.lot;
-    return InventoryPage(
-      title: 'حركة الدفعة',
-      children: [
-        Text(lot.displayName, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(
-          '${stockClassLabel(lot.stockClass)} — المتبقي ${gramsOf(lot.remainingMilligrams)} جرام'
-          '${lot.remainingCount == null ? '' : ' و${lot.remainingCount} قطعة'}',
-        ),
-        if (lotIdentityCopy(lot).isNotEmpty) Text(lotIdentityCopy(lot)),
-        const SizedBox(height: 12),
-        if (_loading) const LinearProgressIndicator(),
-        if (_message != null)
-          InventoryNotice(message: _message!, error: _items.isEmpty),
-        for (final line in _items)
-          ListTile(
-            key: Key('movement-${line.id}'),
-            title: Text('${line.movementKind} — ${line.allocationMode}'),
-            subtitle: Text(
-              '${gramsOf(line.deltaMilligrams)} جرام'
-              '${line.deltaCount == BigInt.zero ? '' : ' — العدد ${line.deltaCount}'}'
-              '\n${line.createdAt}',
+    final scheme = Theme.of(context).colorScheme;
+    final list = traders;
+    final count = list?.length;
+    final attention = count != null && count > 0;
+    return Material(
+      key: const Key('inventory-alerts'),
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        key: const Key('inventory-alerts-tile'),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        onExpansionChanged: (open) {
+          if (open) onOpened?.call();
+        },
+        title: const Text('تنبيهات'),
+        leading: Semantics(
+          label: count == null ? 'العدد غير متاح' : '$count',
+          child: Container(
+            key: const Key('inventory-alerts-count'),
+            constraints: const BoxConstraints(minWidth: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: attention
+                  ? scheme.errorContainer
+                  : scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: ExcludeSemantics(
+              child: Text(
+                count?.toString() ?? '—',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: attention
+                      ? scheme.onErrorContainer
+                      : scheme.onPrimaryContainer,
+                ),
+              ),
             ),
           ),
-      ],
+        ),
+        children: [
+          if (list == null)
+            const ListTile(title: Text('تعذر تحميل التنبيهات. حدّث الصفحة.'))
+          else if (list.isEmpty)
+            const ListTile(
+              key: Key('inventory-alerts-empty'),
+              title: Text('لا توجد تنبيهات.'),
+            )
+          else
+            for (final trader in list)
+              ListTile(
+                key: Key('inventory-alert-${trader.id}'),
+                // His wording (2026-11-25): «وزنة <التاجر> لم تضاف إلى المخزون».
+                title: Text('وزنة ${trader.displayName} لم تضاف إلى المخزون'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => onOpen(trader.id),
+              ),
+        ],
+      ),
     );
   }
 }

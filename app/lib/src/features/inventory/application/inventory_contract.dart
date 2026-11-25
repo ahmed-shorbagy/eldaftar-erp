@@ -16,6 +16,7 @@ const inventoryRpcs = <String, String>{
   'bullion_denomination': 'save_bullion_denomination_v1',
   'coin_type': 'save_coin_type_v1',
   'trader': 'save_trader_v1',
+  'inventory_item': 'save_inventory_item_v1',
 };
 
 const catalogCommandKinds = <String>{
@@ -23,6 +24,7 @@ const catalogCommandKinds = <String>{
   'bullion_denomination',
   'coin_type',
   'trader',
+  'inventory_item',
 };
 
 /// Sale and scrap-sale envelopes that name a lot use trade v2, not FIFO v1.

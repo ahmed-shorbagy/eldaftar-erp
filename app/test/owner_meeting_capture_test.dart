@@ -24,9 +24,7 @@ import 'invoice_appearance_screen_test.dart'
     show AppearanceTestGateway, AppearanceTestLocker, FakeShopImageGateway;
 import 'package:eldafttar/src/features/shop_accounts/domain/shop_image.dart';
 import 'package:eldafttar/src/features/daily_notes/application/notes_gateway.dart';
-import 'meeting_ui_completion_test.dart'
-    show completionLots, completionShop, completionUser;
-import 'package:eldafttar/src/features/inventory/presentation/inventory_lots_table.dart';
+import 'meeting_ui_completion_test.dart' show completionShop, completionUser;
 import 'package:eldafttar/src/features/invoice_appearance/presentation/invoice_appearance_screen.dart';
 import 'package:eldafttar/src/features/invoice_appearance/data/logo_upload_store.dart';
 import 'package:eldafttar/src/features/closing_delegation/application/closing_delegation_gateway.dart';
@@ -305,24 +303,6 @@ void main() {
             ),
           );
           await shot('pdf-share');
-          await t.pumpWidget(
-            host(
-              Scaffold(
-                appBar: AppBar(title: const Text('الجرد الفوري')),
-                body: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: InventoryLotsTable(
-                      lots: completionLots(),
-                      onOpen: (_) {},
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          await shot('inventory-table');
           await t.pumpWidget(
             host(
               InvoiceAppearanceScreen(

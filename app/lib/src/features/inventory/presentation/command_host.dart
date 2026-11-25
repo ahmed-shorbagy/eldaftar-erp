@@ -75,6 +75,8 @@ class CommandHost extends StatefulWidget {
     this.embedded = false,
     this.onFinished,
     this.onConfirmed,
+    this.reviewBuilder,
+    this.savedBuilder,
   });
 
   final String title;
@@ -91,6 +93,14 @@ class CommandHost extends StatefulWidget {
   final bool embedded;
   final VoidCallback? onFinished;
   final VoidCallback? onConfirmed;
+
+  /// Replaces the effect list with the form's own summary of the reviewed
+  /// command, in the owner's words.
+  final Widget Function(ReviewedCommand review)? reviewBuilder;
+
+  /// A next step offered above «العودة إلى القائمة» once the server has
+  /// confirmed the save; null from the builder shows nothing.
+  final Widget? Function(ReviewedCommand review)? savedBuilder;
 
   @override
   State<CommandHost> createState() => _CommandHostState();
@@ -344,8 +354,10 @@ class _CommandHostState extends State<CommandHost> {
         (field) => IgnorePointer(ignoring: locked, child: field),
       ),
       const SizedBox(height: 12),
-      if (_review != null) ...[
-        EffectList(_review!),
+      // A form's own summary says the operation is not saved yet, so it goes
+      // once the server has confirmed the save.
+      if (_review != null && !(_saved && widget.reviewBuilder != null)) ...[
+        widget.reviewBuilder?.call(_review!) ?? EffectList(_review!),
         const SizedBox(height: 12),
       ],
       CommandActions(
@@ -359,6 +371,12 @@ class _CommandHostState extends State<CommandHost> {
         onRetry: _retry,
       ),
       if (_saved) ...[
+        if (_review != null) ...[
+          if (widget.savedBuilder?.call(_review!) case final Widget next) ...[
+            const SizedBox(height: 8),
+            next,
+          ],
+        ],
         const SizedBox(height: 8),
         FilledButton(
           key: const Key('command-done'),

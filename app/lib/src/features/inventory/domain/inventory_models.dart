@@ -1,3 +1,4 @@
+import '../../daily_ledger/domain/jewelry_items.dart';
 import '../../daily_ledger/domain/opening_catalog.dart';
 import '../../daily_ledger/domain/postgres_integer.dart';
 
@@ -29,8 +30,10 @@ enum InventoryIssueCode {
   tenderMismatch('tender_mismatch'),
   emptyCommand('empty_command'),
   duplicateLine('duplicate_line'),
-  negativeBalance('negative_balance'),
-  custodyRequiresTransfer('custody_requires_transfer');
+  custodyRequiresTransfer('custody_requires_transfer'),
+  itemExists('item_exists'),
+  itemHasStock('item_has_stock'),
+  itemRequired('item_required');
 
   const InventoryIssueCode(this.wire);
   final String wire;
@@ -263,50 +266,6 @@ final class AdditionLine {
   final BigInt? nominalMilligrams;
   final String? coinTypeId;
   final BigInt? coinNominalMilligrams;
-}
-
-final class CashDelta {
-  const CashDelta({
-    required this.method,
-    required this.piastres,
-    this.knownBalance,
-  });
-
-  final String method;
-  final BigInt piastres;
-  final BigInt? knownBalance;
-}
-
-sealed class MetalDelta {
-  const MetalDelta();
-}
-
-final class MetalDecrease extends MetalDelta {
-  const MetalDecrease({
-    required this.lot,
-    required this.milligrams,
-    required this.count,
-  });
-
-  final LotSnapshot lot;
-  final BigInt milligrams;
-  final BigInt? count;
-}
-
-final class MetalIncrease extends MetalDelta {
-  const MetalIncrease({
-    required this.itemName,
-    required this.category,
-    required this.karat,
-    required this.milligrams,
-    required this.count,
-  });
-
-  final String itemName;
-  final String category;
-  final int karat;
-  final BigInt milligrams;
-  final BigInt? count;
 }
 
 final class TenderDraft {
@@ -551,304 +510,6 @@ InventoryResult<ReviewedCommand> reviewAddition({
       },
       effects: effects,
       notes: notes,
-    ),
-  );
-}
-
-InventoryResult<ReviewedCommand> reviewRemoval({
-  required DayAnchor day,
-  required String reason,
-  required List<({LotSnapshot lot, BigInt milligrams, BigInt? count})> lines,
-}) {
-  final why = _reason(reason);
-  if (why is InventoryRejected<String>) return InventoryRejected(why.code);
-  if (lines.isEmpty || lines.length > 50) {
-    return const InventoryRejected(InventoryIssueCode.emptyCommand);
-  }
-  final seen = <String>{};
-  final payloadLines = <Map<String, Object?>>[];
-  final effects = <InventoryEffect>[];
-  for (final line in lines) {
-    if (!seen.add(line.lot.id)) {
-      return const InventoryRejected(InventoryIssueCode.duplicateLine);
-    }
-    if (line.lot.stockClass != StockClass.ownedAvailable) {
-      return const InventoryRejected(InventoryIssueCode.invalidInput);
-    }
-    final issue = _take(
-      scrap: !line.lot.tracksCount,
-      remainingMg: line.lot.remainingMilligrams,
-      remainingCount: line.lot.remainingCount,
-      milligrams: line.milligrams,
-      count: line.count,
-    );
-    if (issue != null) return InventoryRejected(issue);
-    payloadLines.add({
-      'lot_id': line.lot.id,
-      ..._quantityKeys(line.lot.category, line.milligrams, line.count),
-    });
-    effects.add(
-      _mg(
-        'owned_available',
-        -line.milligrams,
-        line.lot.category,
-        line.lot.karat,
-      ),
-    );
-    if (line.lot.tracksCount) {
-      effects.add(
-        _count(
-          'owned_available',
-          -line.count!,
-          line.lot.category,
-          line.lot.karat,
-        ),
-      );
-    }
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'inventory_removal',
-      payload: {
-        ..._anchor('inventory_removal', day),
-        'reason': (why as InventoryAccepted<String>).value,
-        'lines': payloadLines,
-      },
-      effects: effects,
-    ),
-  );
-}
-
-InventoryResult<ReviewedCommand> reviewCorrection({
-  required DayAnchor day,
-  required String reason,
-  required List<CashDelta> cashDeltas,
-  required List<MetalDelta> metalDeltas,
-}) {
-  final why = _reason(reason);
-  if (why is InventoryRejected<String>) return InventoryRejected(why.code);
-  if (cashDeltas.length > 4 || metalDeltas.length > 50) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  if (cashDeltas.isEmpty && metalDeltas.isEmpty) {
-    return const InventoryRejected(InventoryIssueCode.emptyCommand);
-  }
-  final seen = <String>{};
-  final cashPayload = <Map<String, Object?>>[];
-  final metalPayload = <Map<String, Object?>>[];
-  final effects = <InventoryEffect>[];
-  for (final delta in cashDeltas) {
-    if (CashMethod.byCode(delta.method) == null || !seen.add(delta.method)) {
-      return InventoryRejected(
-        seen.contains(delta.method)
-            ? InventoryIssueCode.duplicateLine
-            : InventoryIssueCode.invalidInput,
-      );
-    }
-    if (delta.piastres == BigInt.zero ||
-        !PostgresInteger.fits(delta.piastres)) {
-      return const InventoryRejected(InventoryIssueCode.invalidInput);
-    }
-    if (delta.piastres.isNegative) {
-      final balance = delta.knownBalance;
-      if (balance == null) {
-        return const InventoryRejected(InventoryIssueCode.invalidInput);
-      }
-      final next = PostgresInteger.checkedAdd(balance, delta.piastres);
-      if (next == null) {
-        return const InventoryRejected(InventoryIssueCode.overflow);
-      }
-      if (next.isNegative) {
-        return const InventoryRejected(InventoryIssueCode.negativeBalance);
-      }
-    }
-    cashPayload.add({
-      'method': delta.method,
-      'piastres': signedWire(delta.piastres),
-    });
-    effects.add(
-      InventoryEffect(
-        bucket: 'cash',
-        unit: EffectUnit.piastres,
-        delta: delta.piastres,
-        method: delta.method,
-      ),
-    );
-  }
-  final lots = <String>{};
-  for (final delta in metalDeltas) {
-    if (delta is MetalDecrease) {
-      if (delta.lot.stockClass != StockClass.ownedAvailable) {
-        return const InventoryRejected(InventoryIssueCode.invalidInput);
-      }
-      if (!lots.add(delta.lot.id)) {
-        return const InventoryRejected(InventoryIssueCode.duplicateLine);
-      }
-      if (!delta.milligrams.isNegative) {
-        return const InventoryRejected(InventoryIssueCode.invalidInput);
-      }
-      final takeMg = delta.milligrams.abs();
-      if (delta.lot.tracksCount) {
-        if (delta.count == null || !delta.count!.isNegative) {
-          return const InventoryRejected(InventoryIssueCode.invalidInput);
-        }
-      } else if (delta.count != null) {
-        return const InventoryRejected(InventoryIssueCode.invalidInput);
-      }
-      final issue = _take(
-        scrap: !delta.lot.tracksCount,
-        remainingMg: delta.lot.remainingMilligrams,
-        remainingCount: delta.lot.remainingCount,
-        milligrams: takeMg,
-        count: delta.count?.abs(),
-      );
-      if (issue != null) return InventoryRejected(issue);
-      metalPayload.add({
-        'lot_id': delta.lot.id,
-        'milligrams': signedWire(delta.milligrams),
-        'count': delta.lot.tracksCount ? signedWire(delta.count!) : null,
-      });
-      effects.add(
-        _mg(
-          'owned_available',
-          delta.milligrams,
-          delta.lot.category,
-          delta.lot.karat,
-        ),
-      );
-      if (delta.lot.tracksCount) {
-        effects.add(
-          _count(
-            'owned_available',
-            delta.count!,
-            delta.lot.category,
-            delta.lot.karat,
-          ),
-        );
-      }
-    } else if (delta is MetalIncrease) {
-      final name = _label(delta.itemName, max: 120);
-      if (name is InventoryRejected<String>) {
-        return InventoryRejected(name.code);
-      }
-      if (!inventoryPairAllowed(delta.category, delta.karat) ||
-          delta.milligrams <= BigInt.zero) {
-        return const InventoryRejected(
-          InventoryIssueCode.unsupportedCategoryKarat,
-        );
-      }
-      if (delta.category == 'scrap') {
-        if (delta.count != null) {
-          return const InventoryRejected(InventoryIssueCode.invalidInput);
-        }
-      } else if (delta.count == null || delta.count! <= BigInt.zero) {
-        return const InventoryRejected(InventoryIssueCode.invalidInput);
-      }
-      metalPayload.add({
-        'item_name': (name as InventoryAccepted<String>).value,
-        'category': delta.category,
-        'karat': delta.karat,
-        'milligrams': delta.milligrams.toString(),
-        'count': delta.category == 'scrap' ? null : delta.count!.toString(),
-      });
-      effects.add(
-        _mg('owned_available', delta.milligrams, delta.category, delta.karat),
-      );
-      if (delta.category != 'scrap') {
-        effects.add(
-          _count('owned_available', delta.count!, delta.category, delta.karat),
-        );
-      }
-    }
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'inventory_correction',
-      payload: {
-        ..._anchor('inventory_correction', day),
-        'reason': (why as InventoryAccepted<String>).value,
-        'cash_deltas': cashPayload,
-        'metal_deltas': metalPayload,
-      },
-      effects: effects,
-      notes: const ['adjustment_clearing'],
-    ),
-  );
-}
-
-InventoryResult<ReviewedCommand> reviewConversion({
-  required DayAnchor day,
-  required String reason,
-  required LotSnapshot source,
-  required String destinationCategory,
-  required String itemName,
-  required BigInt milligrams,
-  required BigInt? sourceCount,
-  required BigInt? destinationCount,
-}) {
-  final why = _reason(reason);
-  if (why is InventoryRejected<String>) return InventoryRejected(why.code);
-  final name = _label(itemName, max: 120);
-  if (name is InventoryRejected<String>) return InventoryRejected(name.code);
-  if (source.stockClass != StockClass.ownedAvailable ||
-      source.category == destinationCategory ||
-      !inventoryPairAllowed(source.category, source.karat) ||
-      !inventoryPairAllowed(destinationCategory, source.karat)) {
-    return const InventoryRejected(InventoryIssueCode.unsupportedCategoryKarat);
-  }
-  final issue = _take(
-    scrap: !source.tracksCount,
-    remainingMg: source.remainingMilligrams,
-    remainingCount: source.remainingCount,
-    milligrams: milligrams,
-    count: sourceCount,
-  );
-  if (issue != null) return InventoryRejected(issue);
-  if (destinationCategory == 'scrap') {
-    if (destinationCount != null) {
-      return const InventoryRejected(InventoryIssueCode.invalidInput);
-    }
-  } else if (destinationCount == null || destinationCount <= BigInt.zero) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  final effects = <InventoryEffect>[
-    _mg('owned_available', -milligrams, source.category, source.karat),
-    _mg('owned_available', milligrams, destinationCategory, source.karat),
-  ];
-  if (source.tracksCount) {
-    effects.add(
-      _count('owned_available', -sourceCount!, source.category, source.karat),
-    );
-  }
-  if (destinationCategory != 'scrap') {
-    effects.add(
-      _count(
-        'owned_available',
-        destinationCount!,
-        destinationCategory,
-        source.karat,
-      ),
-    );
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'inventory_conversion',
-      payload: {
-        ..._anchor('inventory_conversion', day),
-        'reason': (why as InventoryAccepted<String>).value,
-        'karat': source.karat,
-        'milligrams': milligrams.toString(),
-        'source_category': source.category,
-        'source_lot_id': source.id,
-        'source_count': source.tracksCount ? sourceCount!.toString() : null,
-        'destination_category': destinationCategory,
-        'destination_count': destinationCategory == 'scrap'
-            ? null
-            : destinationCount!.toString(),
-        'item_name': (name as InventoryAccepted<String>).value,
-      },
-      effects: effects,
-      notes: const ['same_karat'],
     ),
   );
 }
@@ -1175,6 +836,119 @@ InventoryResult<ReviewedCommand> reviewOwnershipTransfer({
   );
 }
 
+/// One item of a trader's weight on its way into the shop's stock.
+final class TraderStockLine {
+  const TraderStockLine({
+    required this.itemName,
+    required this.milligrams,
+    required this.count,
+  });
+
+  final String itemName;
+  final BigInt milligrams;
+  final BigInt count;
+}
+
+/// The reason recorded with «إضافة إلى المخزون»; the form asks for none.
+const traderStockReason = 'إضافة إلى المخزون';
+
+/// «إضافة إلى المخزون» on a trader's account (owner answer of 2026-11-25:
+/// «هدخل الـ 100 جرام سواء هم 50 جرام خواتم، 30 جرام حلقان … أكني بدخل إضافة
+/// أو تعديل وزنة»). The received weight is entered as items, in the karat it
+/// was received in. Each line becomes the shop's stock under its item; the
+/// trader is owed the weight entered, in that karat. A part may be entered;
+/// what is left keeps his alert. The grams and the pieces of a received
+/// weight end together, as on the server.
+InventoryResult<ReviewedCommand> reviewTraderStockAddition({
+  required DayAnchor day,
+  required ReceiptSnapshot receipt,
+  required List<TraderStockLine> lines,
+}) {
+  final remainingCount = receipt.remainingCount;
+  if (receipt.policy != 'custody' ||
+      receipt.ownerKind != 'trader' ||
+      receipt.category != 'worked_jewelry' ||
+      remainingCount == null) {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  }
+  if (lines.isEmpty || lines.length > 50) {
+    return const InventoryRejected(InventoryIssueCode.emptyCommand);
+  }
+  final payloadLines = <Map<String, Object?>>[];
+  for (final line in lines) {
+    final name = _label(line.itemName, max: 120);
+    if (name is InventoryRejected<String>) {
+      return const InventoryRejected(InventoryIssueCode.itemRequired);
+    }
+    final label = (name as InventoryAccepted<String>).value;
+    if (canonicalJewelryName(label) != label ||
+        reservedItemNames.contains(label) ||
+        isPooledOpeningItem(label)) {
+      return const InventoryRejected(InventoryIssueCode.invalidInput);
+    }
+    if (line.milligrams <= BigInt.zero || line.count <= BigInt.zero) {
+      return const InventoryRejected(InventoryIssueCode.invalidInput);
+    }
+    if (!PostgresInteger.fits(line.milligrams) ||
+        !PostgresInteger.fits(line.count)) {
+      return const InventoryRejected(InventoryIssueCode.overflow);
+    }
+    payloadLines.add({
+      'item_name': label,
+      'milligrams': line.milligrams.toString(),
+      'count': line.count.toString(),
+    });
+  }
+  final milligrams = PostgresInteger.checkedSum([
+    for (final line in lines) line.milligrams,
+  ]);
+  final count = PostgresInteger.checkedSum([
+    for (final line in lines) line.count,
+  ]);
+  if (milligrams == null || count == null) {
+    return const InventoryRejected(InventoryIssueCode.overflow);
+  }
+  if (milligrams > receipt.remainingMilligrams || count > remainingCount) {
+    return const InventoryRejected(InventoryIssueCode.exceedsRemaining);
+  }
+  final full = milligrams == receipt.remainingMilligrams;
+  if (full != (count == remainingCount)) {
+    return const InventoryRejected(InventoryIssueCode.stockPairMismatch);
+  }
+  return InventoryAccepted(
+    ReviewedCommand(
+      kind: 'ownership_transfer',
+      payload: {
+        ..._anchor('ownership_transfer', day),
+        'receipt_id': receipt.id,
+        'milligrams': milligrams.toString(),
+        'count': count.toString(),
+        'reason': traderStockReason,
+        'obligation_karat': receipt.karat,
+        'obligation_milligrams': milligrams.toString(),
+        'lines': payloadLines,
+      },
+      effects: [
+        _mg('trader_custody', -milligrams, receipt.category, receipt.karat),
+        _mg('owned_available', milligrams, receipt.category, receipt.karat),
+        _count('trader_custody', -count, receipt.category, receipt.karat),
+        _count('owned_available', count, receipt.category, receipt.karat),
+        InventoryEffect(
+          bucket: 'gold_payable',
+          unit: EffectUnit.milligrams,
+          delta: milligrams,
+          karat: receipt.karat,
+        ),
+      ],
+      notes: [
+        'gold_obligation_only',
+        full ? 'full_quantity' : 'partial_quantity',
+      ],
+      partial: !full,
+    ),
+  );
+}
+
 InventoryResult<List<Map<String, Object?>>> _tenders(
   List<TenderDraft> tenders,
 ) {
@@ -1378,87 +1152,6 @@ InventoryResult<ReviewedCommand> reviewGoldSettlement({
   );
 }
 
-InventoryResult<ReviewedCommand> reviewProduct({
-  required DayAnchor day,
-  required String name,
-  required String category,
-  required int karat,
-}) {
-  final label = _label(name, max: 120);
-  if (label is InventoryRejected<String>) return InventoryRejected(label.code);
-  if (!inventoryPairAllowed(category, karat)) {
-    return const InventoryRejected(InventoryIssueCode.unsupportedCategoryKarat);
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'product',
-      payload: {
-        ..._anchor('product', day),
-        'name': (label as InventoryAccepted<String>).value,
-        'category': category,
-        'karat': karat,
-      },
-      effects: const [],
-      notes: const ['catalog_only'],
-    ),
-  );
-}
-
-InventoryResult<ReviewedCommand> reviewBullionDenomination({
-  required DayAnchor day,
-  required String label,
-  required BigInt nominalMilligrams,
-  required bool active,
-}) {
-  final name = _label(label, max: 120);
-  if (name is InventoryRejected<String>) return InventoryRejected(name.code);
-  if (nominalMilligrams <= BigInt.zero ||
-      !PostgresInteger.fits(nominalMilligrams)) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'bullion_denomination',
-      payload: {
-        ..._anchor('bullion_denomination', day),
-        'label': (name as InventoryAccepted<String>).value,
-        'nominal_milligrams': nominalMilligrams.toString(),
-        'active': active,
-      },
-      effects: const [],
-      notes: const ['nominal_not_stock', 'catalog_only'],
-    ),
-  );
-}
-
-InventoryResult<ReviewedCommand> reviewCoinType({
-  required DayAnchor day,
-  required String label,
-  required BigInt? nominalMilligrams,
-  required bool active,
-}) {
-  final name = _label(label, max: 120);
-  if (name is InventoryRejected<String>) return InventoryRejected(name.code);
-  if (nominalMilligrams != null &&
-      (nominalMilligrams <= BigInt.zero ||
-          !PostgresInteger.fits(nominalMilligrams))) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  return InventoryAccepted(
-    ReviewedCommand(
-      kind: 'coin_type',
-      payload: {
-        ..._anchor('coin_type', day),
-        'label': (name as InventoryAccepted<String>).value,
-        'nominal_milligrams': nominalMilligrams?.toString(),
-        'active': active,
-      },
-      effects: const [],
-      notes: const ['nominal_not_stock', 'catalog_only'],
-    ),
-  );
-}
-
 InventoryResult<ReviewedCommand> reviewTraderSave({
   required DayAnchor day,
   required String displayName,
@@ -1492,166 +1185,148 @@ InventoryResult<ReviewedCommand> reviewTraderSave({
   );
 }
 
-final _phoneWire = RegExp(r'^\+?[0-9]{7,15}$');
-
-/// Named owned-available lot. The wrapper version is 2; FIFO v1 is untouched.
-InventoryResult<ReviewedCommand> reviewExplicitLotSale({
+/// «إضافة أو تعديل وزنة» → «خصم» (owner feedback of 2026-11-24): takes a weight
+/// from an item by its name and karat. The server takes the item's stock
+/// first in, first out, and the balance may go below zero (ADR 0051), so
+/// nothing is compared with what is in stock. A jewelry, bullion or coin line
+/// carries a count, which may be zero; a scrap line carries none.
+InventoryResult<ReviewedCommand> reviewItemDeduction({
   required DayAnchor day,
-  required LotSnapshot lot,
-  required BigInt milligrams,
-  required BigInt? count,
-  required BigInt totalPiastres,
-  required List<TenderDraft> tenders,
-  required String description,
-  required String customerName,
-  required String customerPhone,
-  required String note,
-  Map<String, Object?>? pricing,
+  required String reason,
+  required List<AdditionLine> lines,
 }) {
-  if (lot.stockClass != StockClass.ownedAvailable) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  final why = _reason(reason);
+  if (why is InventoryRejected<String>) return InventoryRejected(why.code);
+  if (lines.isEmpty || lines.length > 50) {
+    return const InventoryRejected(InventoryIssueCode.emptyCommand);
   }
-  final scrap = lot.category == 'scrap';
-  if (!scrap &&
-      lot.category != 'worked_jewelry' &&
-      lot.category != 'bullion' &&
-      lot.category != 'coin') {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  final kind = scrap ? 'scrap_sale' : 'sale';
-  final issue = _take(
-    scrap: scrap,
-    remainingMg: lot.remainingMilligrams,
-    remainingCount: lot.remainingCount,
-    milligrams: milligrams,
-    count: count,
-  );
-  if (issue != null) return InventoryRejected(issue);
-  if (totalPiastres <= BigInt.zero || !PostgresInteger.fits(totalPiastres)) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  final tenderRows = _tenders(tenders);
-  if (tenderRows is InventoryRejected<List<Map<String, Object?>>>) {
-    return InventoryRejected(tenderRows.code);
-  }
-  final rows =
-      (tenderRows as InventoryAccepted<List<Map<String, Object?>>>).value;
-  if (rows.isEmpty) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  final paid = PostgresInteger.checkedSum([
-    for (final tender in tenders) tender.piastres,
-  ]);
-  if (paid == null) {
-    return const InventoryRejected(InventoryIssueCode.overflow);
-  }
-  if (paid != totalPiastres) {
-    return const InventoryRejected(InventoryIssueCode.tenderMismatch);
-  }
-  final itemName = lot.displayName.trim();
-  final party = customerName.trim();
-  final phone = customerPhone.trim();
-  final remark = note.trim();
-  final text = description.trim();
-  if (itemName.isEmpty ||
-      itemName.length > 120 ||
-      text.length > 300 ||
-      party.length > 200 ||
-      remark.length > 1000 ||
-      phone.length > 20 ||
-      (phone.isNotEmpty && !_phoneWire.hasMatch(phone))) {
-    return const InventoryRejected(InventoryIssueCode.invalidInput);
-  }
-  Map<String, Object?>? priceRow;
-  if (pricing != null) {
-    final base = _nonNegative(pricing['base_piastres']);
-    final work = _nonNegative(pricing['workmanship_piastres']);
-    final other = _nonNegative(pricing['other_charges_piastres']);
-    final discount = _nonNegative(pricing['discount_piastres']);
-    final label = pricing['other_charges_label'];
-    if (base == null ||
-        work == null ||
-        other == null ||
-        discount == null ||
-        label is! String ||
-        label.trim().length > 120 ||
-        (other > BigInt.zero && label.trim().isEmpty) ||
-        pricing.length != 5) {
+  final payloadLines = <Map<String, Object?>>[];
+  final effects = <InventoryEffect>[];
+  for (final line in lines) {
+    final name = _label(line.itemName, max: 120);
+    if (name is InventoryRejected<String>) return InventoryRejected(name.code);
+    if (!inventoryPairAllowed(line.category, line.karat)) {
+      return const InventoryRejected(
+        InventoryIssueCode.unsupportedCategoryKarat,
+      );
+    }
+    final count = line.count;
+    final scrap = line.category == 'scrap';
+    if (line.milligrams <= BigInt.zero ||
+        (scrap ? count != null : count == null || count.isNegative)) {
       return const InventoryRejected(InventoryIssueCode.invalidInput);
     }
-    final agreed = base + work + other - discount;
-    if (agreed != totalPiastres || agreed <= BigInt.zero) {
-      return const InventoryRejected(InventoryIssueCode.tenderMismatch);
+    if (!PostgresInteger.fits(line.milligrams) ||
+        (count != null && !PostgresInteger.fits(count))) {
+      return const InventoryRejected(InventoryIssueCode.overflow);
     }
-    priceRow = {
-      'base_piastres': base.toString(),
-      'workmanship_piastres': work.toString(),
-      'other_charges_piastres': other.toString(),
-      'other_charges_label': label.trim(),
-      'discount_piastres': discount.toString(),
-    };
+    payloadLines.add({
+      'item_name': (name as InventoryAccepted<String>).value,
+      'category': line.category,
+      'karat': line.karat,
+      'milligrams': line.milligrams.toString(),
+      'count': scrap ? null : count!.toString(),
+    });
+    effects.add(
+      _mg('owned_available', -line.milligrams, line.category, line.karat),
+    );
+    if (count != null && count > BigInt.zero) {
+      effects.add(_count('owned_available', -count, line.category, line.karat));
+    }
   }
-  final effects = <InventoryEffect>[
-    _mg('owned_available', -milligrams, lot.category, lot.karat),
-    if (!scrap) _count('owned_available', -count!, lot.category, lot.karat),
-    for (final tender in tenders)
-      InventoryEffect(
-        bucket: 'cash',
-        unit: EffectUnit.piastres,
-        delta: tender.piastres,
-        method: tender.method,
-      ),
-  ];
   return InventoryAccepted(
     ReviewedCommand(
-      kind: kind,
+      kind: 'inventory_removal',
       payload: {
-        'version': 2,
-        'kind': kind,
-        'total_piastres': totalPiastres.toString(),
-        'tenders': rows,
-        'items': [
-          {
-            'category': lot.category,
-            'karat': lot.karat,
-            'milligrams': milligrams.toString(),
-            'count': scrap ? null : count!.toString(),
-            'item_name': itemName,
-            'line_price_piastres': null,
-          },
-        ],
-        'description': text,
-        'customer_name': party,
-        'customer_phone': phone,
-        'note': remark,
-        'expected_day_id': day.dayId,
-        'expected_day_version': day.versionWire,
-        'lot_selections': [
-          {
-            'lot_id': lot.id,
-            'milligrams': milligrams.toString(),
-            'count': scrap ? null : count!.toString(),
-          },
-        ],
-        'pricing': ?priceRow,
+        ..._anchor('inventory_removal', day),
+        'reason': (why as InventoryAccepted<String>).value,
+        'lines': payloadLines,
       },
       effects: effects,
-      notes: [
-        'named_lot',
-        if (lot.nominalMilligrams != null &&
-            lot.nominalMilligrams != milligrams)
-          'nominal_not_stock',
-      ],
     ),
   );
 }
 
-BigInt? _nonNegative(Object? raw) {
-  if (raw is! String) return null;
-  final parsed = parseSignedWire(raw);
-  if (parsed is! InventoryAccepted<BigInt> || parsed.value.isNegative) {
-    return null;
+/// «إضافة أو حذف صنف» (owner feedback of 2026-11-24). [itemKind] is `jewelry`
+/// for a name such as «أقفال», `bullion` or `coin`. A new bullion or coin item
+/// carries its weight (owner answer of 2026-11-25: «لو سبايك أو جنيهات …
+/// الوزن بتاعها إجباري»). Nothing here moves cash or gold; the server refuses
+/// a delete while the item holds weight or pieces.
+InventoryResult<ReviewedCommand> reviewItemChange({
+  required DayAnchor day,
+  required bool add,
+  required String itemKind,
+  required String name,
+  BigInt? nominalMilligrams,
+}) {
+  final label = _label(name, max: 120);
+  if (label is InventoryRejected<String>) return InventoryRejected(label.code);
+  if (itemKind != 'jewelry' && itemKind != 'bullion' && itemKind != 'coin') {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
   }
-  if (!PostgresInteger.fits(parsed.value)) return null;
-  return parsed.value;
+  final weight = add && itemKind != 'jewelry' ? nominalMilligrams : null;
+  if (add && itemKind != 'jewelry' && weight == null) {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  }
+  if (weight != null &&
+      (weight <= BigInt.zero || !PostgresInteger.fits(weight))) {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  }
+  return InventoryAccepted(
+    ReviewedCommand(
+      kind: 'inventory_item',
+      payload: {
+        ..._anchor('inventory_item', day),
+        'action': add ? 'add' : 'delete',
+        'item_kind': itemKind,
+        'name': (label as InventoryAccepted<String>).value,
+        'nominal_milligrams': weight?.toString(),
+      },
+      effects: const [],
+      notes: const ['catalog_only'],
+    ),
+  );
+}
+
+/// «إضافة أو تعديل نقدية» (owner feedback of 2026-11-24): adds to one payment
+/// method or deducts from it. [piastres] is signed; the balance may go below
+/// zero (ADR 0051).
+InventoryResult<ReviewedCommand> reviewCashAdjustment({
+  required DayAnchor day,
+  required String reason,
+  required String method,
+  required BigInt piastres,
+}) {
+  final why = _reason(reason);
+  if (why is InventoryRejected<String>) return InventoryRejected(why.code);
+  if (CashMethod.byCode(method) == null) {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  }
+  if (piastres == BigInt.zero) {
+    return const InventoryRejected(InventoryIssueCode.emptyCommand);
+  }
+  if (!PostgresInteger.fits(piastres)) {
+    return const InventoryRejected(InventoryIssueCode.overflow);
+  }
+  return InventoryAccepted(
+    ReviewedCommand(
+      kind: 'inventory_correction',
+      payload: {
+        ..._anchor('inventory_correction', day),
+        'reason': (why as InventoryAccepted<String>).value,
+        'cash_deltas': [
+          {'method': method, 'piastres': signedWire(piastres)},
+        ],
+        'metal_deltas': const <Object?>[],
+      },
+      effects: [
+        InventoryEffect(
+          bucket: 'cash',
+          unit: EffectUnit.piastres,
+          delta: piastres,
+          method: method,
+        ),
+      ],
+    ),
+  );
 }

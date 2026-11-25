@@ -52,3 +52,44 @@ List<String> get tradeOtherJewelryNames => [
   for (final name in jewelryBuiltIns)
     if (!jewelryMainTileNames.contains(name)) name,
 ];
+
+/// The shop's own decisions about jewelry item names (owner feedback of
+/// 2026-11-24, «إضافة أو حذف صنف»): `true` for a name the owner added, `false`
+/// for one he deleted. A name with no entry behaves as it always did.
+typedef ItemNameStates = Map<String, bool>;
+
+/// Names the item lists never offer as a jewelry item.
+const reservedItemNames = <String>{'جنيهات', 'سبائك', 'كسر', 'أخرى'};
+
+bool itemDeleted(ItemNameStates states, String name) =>
+    states[canonicalJewelryName(name)] == false;
+
+/// The jewelry items a shop chooses from: the built-ins he did not delete, in
+/// the old app's order, then the names he added, then [alsoKnown] (names that
+/// hold stock or were used before) unless he deleted them.
+List<String> shopJewelryItems(
+  ItemNameStates states, {
+  Iterable<String> alsoKnown = const [],
+}) {
+  final items = <String>[
+    for (final name in jewelryBuiltIns)
+      if (states[name] != false) name,
+  ];
+  void offer(String raw) {
+    final name = canonicalJewelryName(raw);
+    if (name.isEmpty ||
+        isPooledOpeningItem(name) ||
+        reservedItemNames.contains(name) ||
+        states[name] == false ||
+        items.contains(name)) {
+      return;
+    }
+    items.add(name);
+  }
+
+  for (final entry in states.entries) {
+    if (entry.value) offer(entry.key);
+  }
+  alsoKnown.forEach(offer);
+  return items;
+}

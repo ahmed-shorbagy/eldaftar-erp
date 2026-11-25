@@ -61,10 +61,22 @@ List<int> parseInventoryKaratOrder(List<String>? saved) {
   return parsed;
 }
 
-/// Built-in table order: coins first, then the 11 jewelry names, zeros allowed.
-const inventoryBuiltinRowOrder = <String>['جنيهات', ...jewelryBuiltIns];
+/// Built-in table order: the 11 jewelry names, zeros allowed. Coins have their
+/// own cards since the owner feedback of 2026-11-24.
+const inventoryBuiltinRowOrder = <String>[...jewelryBuiltIns];
 
-List<InventoryGridRow> orderInventoryGridRows(Iterable<InventoryGridRow> rows) {
+bool _holdsStock(InventoryGridRow row) => row.cells.values.any(
+  (cell) => cell.milligrams != BigInt.zero || cell.count != BigInt.zero,
+);
+
+/// The table's rows: the built-in names in the old app's order with zeros
+/// allowed, then the shop's own names. [states] holds the names the owner
+/// added (shown with zeros before they have stock) and the ones he deleted
+/// (left out, unless they still hold weight or pieces).
+List<InventoryGridRow> orderInventoryGridRows(
+  Iterable<InventoryGridRow> rows, {
+  ItemNameStates states = const {},
+}) {
   final byName = <String, InventoryGridRow>{};
   for (final row in rows) {
     final name = canonicalJewelryName(row.itemName);
@@ -91,24 +103,45 @@ List<InventoryGridRow> orderInventoryGridRows(Iterable<InventoryGridRow> rows) {
 
   final ordered = <InventoryGridRow>[];
   for (final name in inventoryBuiltinRowOrder) {
-    ordered.add(
-      byName.remove(name) ?? InventoryGridRow(itemName: name, cells: const {}),
-    );
+    final row =
+        byName.remove(name) ??
+        InventoryGridRow(itemName: name, cells: const {});
+    if (states[name] == false && !_holdsStock(row)) continue;
+    ordered.add(row);
   }
   final opening = byName.remove(pooledOpeningItemName);
+  for (final entry in states.entries) {
+    if (entry.value &&
+        !isPooledOpeningItem(entry.key) &&
+        !reservedItemNames.contains(entry.key)) {
+      byName.putIfAbsent(
+        entry.key,
+        () => InventoryGridRow(itemName: entry.key, cells: const {}),
+      );
+    }
+  }
   final rest = byName.values.toList()
     ..sort((a, b) => a.itemName.compareTo(b.itemName));
-  // Custom items with stock only (no empty custom rows).
+  // The shop's own names: those he added, and any that hold stock.
   ordered.addAll(
-    rest.where(
-      (row) => row.cells.values.any((cell) => cell.milligrams > BigInt.zero),
-    ),
+    rest.where((row) => states[row.itemName] == true || _holdsStock(row)),
   );
-  if (opening != null &&
-      opening.cells.values.any((cell) => cell.milligrams > BigInt.zero)) {
-    ordered.add(opening);
-  }
+  if (opening != null && _holdsStock(opening)) ordered.add(opening);
   return ordered;
+}
+
+/// [grid] with the owner's added and deleted names applied to its rows.
+InventoryItemGrid applyItemNameStates(
+  InventoryItemGrid grid,
+  ItemNameStates states,
+) {
+  if (states.isEmpty) return grid;
+  final rows = orderInventoryGridRows(grid.rows, states: states);
+  return InventoryItemGrid(
+    rows: rows,
+    scrapByKarat: grid.scrapByKarat,
+    totals: inventoryGridTotals(rows),
+  );
 }
 
 Map<int, InventoryGridCell> inventoryGridTotals(
@@ -136,110 +169,113 @@ Map<int, InventoryGridCell> inventoryGridTotals(
   };
 }
 
-final class InventoryInsightBucket {
-  const InventoryInsightBucket({
-    required this.category,
-    required this.availableMilligrams,
-    this.availableCount,
-  });
-
-  final String category;
-  final BigInt availableMilligrams;
-  final BigInt? availableCount;
-}
-
-final class InventoryInsights {
-  const InventoryInsights({
-    required this.workedMilligrams,
-    required this.workedCount,
-    required this.workedCountKnown,
-    required this.scrapMilligrams,
-    required this.bullionMilligrams,
-    required this.coinCount,
-    required this.cashPiastres,
-  });
-
-  final BigInt workedMilligrams;
-  final BigInt workedCount;
-  final bool workedCountKnown;
-  final BigInt scrapMilligrams;
-  final BigInt bullionMilligrams;
-  final BigInt coinCount;
-  final BigInt cashPiastres;
-}
-
-InventoryInsights inventoryInsights(
-  Iterable<InventoryInsightBucket> buckets,
-  Map<String, BigInt> cash,
-) {
-  var workedMg = BigInt.zero;
-  var workedCount = BigInt.zero;
-  var workedKnown = true;
-  var scrapMg = BigInt.zero;
-  var bullionMg = BigInt.zero;
-  var coinCount = BigInt.zero;
-  for (final bucket in buckets) {
-    switch (bucket.category) {
-      case 'worked_jewelry':
-        workedMg += bucket.availableMilligrams;
-        if (bucket.availableCount == null) {
-          workedKnown = false;
-        } else {
-          workedCount += bucket.availableCount!;
-        }
-      case 'scrap':
-        scrapMg += bucket.availableMilligrams;
-      case 'bullion':
-        bullionMg += bucket.availableMilligrams;
-      case 'coin':
-        coinCount += bucket.availableCount ?? BigInt.zero;
-    }
-  }
-  var cashTotal = BigInt.zero;
-  for (final value in cash.values) {
-    cashTotal += value;
-  }
-  return InventoryInsights(
-    workedMilligrams: workedMg,
-    workedCount: workedCount,
-    workedCountKnown: workedKnown,
-    scrapMilligrams: scrapMg,
-    bullionMilligrams: bullionMg,
-    coinCount: coinCount,
-    cashPiastres: cashTotal,
-  );
-}
-
-/// One figure in the «الجرد الفوري» carousel (ADR 0044 C-D5).
+/// One figure in the «الجرد الفوري» carousel (ADR 0044 C-D5, owner feedback
+/// of 2026-11-24).
 final class InventoryFigure {
   const InventoryFigure({
     required this.id,
     required this.label,
     required this.milligrams,
     this.count,
-    this.cashCalculator = false,
-    this.awaitingPrice = false,
+    this.detail = false,
+    this.karatSources,
   });
 
   final String id;
   final String label;
   final BigInt milligrams;
-  final BigInt? count;
-  final bool cashCalculator;
 
-  /// The cash calculator has no gram price yet; the tile asks for one.
-  final bool awaitingPrice;
+  /// Pieces for a count figure; piastres for the cash figure.
+  final BigInt? count;
+
+  /// Tapping the figure opens the breakdown behind it.
+  final bool detail;
+
+  /// The weights behind a total shown in karat 21. Set only on the totals the
+  /// owner asked to convert («التحييف») to another karat.
+  final List<({int karat, BigInt milligrams})>? karatSources;
+
+  bool get convertible => karatSources != null;
+}
+
+/// Karats a convertible total can be shown in.
+const inventoryConversionKarats = <int>[14, 18, 21, 22, 24];
+
+/// The label of a convertible total when shown in [karat].
+String inventoryFigureLabel(InventoryFigure figure, int karat) =>
+    switch (figure.id) {
+      'scrap_as_21' => 'اجمالي الكسر $karat',
+      'weight_21' => 'اجمالي الوزنة $karat',
+      'trader_weight' => 'وزنة التجار $karat',
+      'original_weight' => 'الوزنة الأصلية $karat',
+      _ => figure.label,
+    };
+
+/// A convertible total in [karat]: Σ(mg × source karat) ÷ [karat], rounded
+/// once at the displayed second decimal, as on the daily ledger.
+BigInt inventoryFigureMilligrams(InventoryFigure figure, int karat) {
+  final sources = figure.karatSources;
+  if (sources == null) return figure.milligrams;
+  return normalizedGoldCentigrams(sources, karat) * BigInt.from(10);
+}
+
+/// Default card order: the old app's order with the owner's additions.
+const inventoryDefaultFigureOrder = <String>[
+  'karat_18',
+  'karat_21',
+  'karat_22',
+  'karat_14',
+  'bullion_count',
+  'bullion_weight',
+  'coin_count',
+  'coin_weight',
+  'cash',
+  'scrap_18',
+  'scrap_21',
+  'scrap_22',
+  'scrap_14',
+  'scrap_24',
+  'scrap_as_21',
+  'weight_21',
+  'trader_weight',
+  'original_weight',
+];
+
+/// A saved order keeps its known cards; cards it does not name follow in the
+/// default order, so a new card is never lost.
+List<String> parseInventoryFigureOrder(List<String>? saved) {
+  final known = inventoryDefaultFigureOrder.toSet();
+  final order = <String>[];
+  for (final id in saved ?? const <String>[]) {
+    if (known.contains(id) && !order.contains(id)) order.add(id);
+  }
+  for (final id in inventoryDefaultFigureOrder) {
+    if (!order.contains(id)) order.add(id);
+  }
+  return order;
+}
+
+List<InventoryFigure> orderInventoryFigures(
+  List<InventoryFigure> figures,
+  List<String> order,
+) {
+  final byId = {for (final figure in figures) figure.id: figure};
+  return [
+    for (final id in parseInventoryFigureOrder(order))
+      if (byId[id] != null) byId[id]!,
+  ];
 }
 
 BigInt _mgFor(
   Iterable<({String category, int karat, BigInt milligrams, BigInt? count})>
   buckets, {
   required String category,
-  required int karat,
+  int? karat,
 }) {
   var total = BigInt.zero;
   for (final bucket in buckets) {
-    if (bucket.category == category && bucket.karat == karat) {
+    if (bucket.category == category &&
+        (karat == null || bucket.karat == karat)) {
       total += bucket.milligrams;
     }
   }
@@ -263,124 +299,121 @@ BigInt _countFor(
 BigInt _to21(Iterable<({int karat, BigInt milligrams})> weights) =>
     normalizedGoldCentigrams(weights, 21) * BigInt.from(10);
 
-/// Cash-to-21 calculator: milligrams = base21 + (cashPiastres * 1000) ~/ pricePiastresPerGram.
-BigInt? inventoryCashToWeight21({
-  required BigInt base21Milligrams,
-  required BigInt cashPiastres,
-  required BigInt pricePiastresPerGram,
-}) {
-  if (pricePiastresPerGram <= BigInt.zero) return null;
-  return base21Milligrams +
-      (cashPiastres * BigInt.from(1000)) ~/ pricePiastresPerGram;
-}
-
+/// The cards of «الجرد الفوري» (owner answers of 2026-11-25).
+///
+/// «اجمالي الوزنة» is everything in the shop: items, bullion, coins and scrap.
+/// [traderWeights] is the weight received from traders, by karat. «الوزنة
+/// الأصلية» is the total without the traders' weight.
 List<InventoryFigure> inventoryFigures(
   Iterable<({String category, int karat, BigInt milligrams, BigInt? count})>
   buckets,
   Map<String, BigInt> cash, {
-  BigInt? cashPricePiastresPerGram,
+  Iterable<({int karat, BigInt milligrams})> traderWeights = const [],
 }) {
   final list = buckets.toList(growable: false);
-  final karat18 = _mgFor(list, category: 'worked_jewelry', karat: 18);
-  final karat21 = _mgFor(list, category: 'worked_jewelry', karat: 21);
-  final karat22 = _mgFor(list, category: 'worked_jewelry', karat: 22);
-  final karat14 = _mgFor(list, category: 'worked_jewelry', karat: 14);
-  final bullionMg = list
-      .where((b) => b.category == 'bullion')
-      .fold(BigInt.zero, (sum, b) => sum + b.milligrams);
-  final bullionCount = _countFor(list, category: 'bullion');
-  final scrap18 = _mgFor(list, category: 'scrap', karat: 18);
-  final scrap21 = _mgFor(list, category: 'scrap', karat: 21);
-  final scrap22 = _mgFor(list, category: 'scrap', karat: 22);
-  final scrap14 = _mgFor(list, category: 'scrap', karat: 14);
   var cashTotal = BigInt.zero;
   for (final value in cash.values) {
     cashTotal += value;
   }
 
-  final workedAndBullion21 = _to21([
-    for (final b in list)
-      if (b.category == 'worked_jewelry' || b.category == 'bullion')
-        (
-          karat: b.category == 'bullion' ? 24 : b.karat,
-          milligrams: b.milligrams,
-        ),
-  ]);
-  final withScrap21 = _to21([
+  final shopSources = [
     for (final b in list)
       if (b.category == 'worked_jewelry' ||
           b.category == 'bullion' ||
+          b.category == 'coin' ||
           b.category == 'scrap')
         (
           karat: b.category == 'bullion' ? 24 : b.karat,
           milligrams: b.milligrams,
         ),
-  ]);
-  final scrapAs21 = _to21([
+  ];
+  final scrapSources = [
     for (final b in list)
       if (b.category == 'scrap') (karat: b.karat, milligrams: b.milligrams),
-  ]);
+  ];
+  final traderSources = traderWeights.toList(growable: false);
+  final originalSources = [
+    ...shopSources,
+    for (final t in traderSources) (karat: t.karat, milligrams: -t.milligrams),
+  ];
 
-  final figures = <InventoryFigure>[
-    InventoryFigure(id: 'karat_18', label: 'عيار 18', milligrams: karat18),
-    InventoryFigure(id: 'karat_21', label: 'عيار 21', milligrams: karat21),
-    if (karat22 > BigInt.zero)
-      InventoryFigure(id: 'karat_22', label: 'عيار 22', milligrams: karat22),
-    if (karat14 > BigInt.zero)
-      InventoryFigure(id: 'karat_14', label: 'عيار 14', milligrams: karat14),
+  InventoryFigure karat(int value) => InventoryFigure(
+    id: 'karat_$value',
+    label: 'عيار $value',
+    milligrams: _mgFor(list, category: 'worked_jewelry', karat: value),
+  );
+  InventoryFigure scrap(int value) => InventoryFigure(
+    id: 'scrap_$value',
+    label: 'الكسر $value',
+    milligrams: _mgFor(list, category: 'scrap', karat: value),
+  );
+
+  return <InventoryFigure>[
+    karat(18),
+    karat(21),
+    karat(22),
+    karat(14),
     InventoryFigure(
       id: 'bullion_count',
       label: 'عدد السبائك',
       milligrams: BigInt.zero,
-      count: bullionCount,
+      count: _countFor(list, category: 'bullion'),
+      detail: true,
     ),
     InventoryFigure(
       id: 'bullion_weight',
       label: 'وزن السبائك',
-      milligrams: bullionMg,
+      milligrams: _mgFor(list, category: 'bullion'),
+      detail: true,
+    ),
+    InventoryFigure(
+      id: 'coin_count',
+      label: 'عدد الجنيهات',
+      milligrams: BigInt.zero,
+      count: _countFor(list, category: 'coin'),
+      detail: true,
+    ),
+    InventoryFigure(
+      id: 'coin_weight',
+      label: 'وزن الجنيهات',
+      milligrams: _mgFor(list, category: 'coin'),
+      detail: true,
     ),
     InventoryFigure(
       id: 'cash',
       label: 'اجمالي النقدية',
       milligrams: BigInt.zero,
       count: cashTotal,
+      detail: true,
     ),
-    InventoryFigure(id: 'scrap_18', label: 'الكسر 18', milligrams: scrap18),
-    InventoryFigure(id: 'scrap_21', label: 'الكسر 21', milligrams: scrap21),
-    if (scrap22 > BigInt.zero)
-      InventoryFigure(id: 'scrap_22', label: 'الكسر 22', milligrams: scrap22),
-    if (scrap14 > BigInt.zero)
-      InventoryFigure(id: 'scrap_14', label: 'الكسر 14', milligrams: scrap14),
+    scrap(18),
+    scrap(21),
+    scrap(22),
+    scrap(14),
+    scrap(24),
     InventoryFigure(
       id: 'scrap_as_21',
       label: 'اجمالي الكسر 21',
-      milligrams: scrapAs21,
+      milligrams: _to21(scrapSources),
+      karatSources: scrapSources,
     ),
     InventoryFigure(
       id: 'weight_21',
       label: 'اجمالي الوزنة 21',
-      milligrams: workedAndBullion21,
+      milligrams: _to21(shopSources),
+      karatSources: shopSources,
     ),
     InventoryFigure(
-      id: 'weight_21_with_scrap',
-      label: 'اجمالي الوزنة 21 (مع الكسر)',
-      milligrams: withScrap21,
+      id: 'trader_weight',
+      label: 'وزنة التجار 21',
+      milligrams: _to21(traderSources),
+      karatSources: traderSources,
     ),
     InventoryFigure(
-      id: 'weight_21_with_cash',
-      label: 'اجمالي الوزنة 21 مع النقدية',
-      milligrams:
-          inventoryCashToWeight21(
-            base21Milligrams: withScrap21,
-            cashPiastres: cashTotal,
-            pricePiastresPerGram: cashPricePiastresPerGram ?? BigInt.zero,
-          ) ??
-          withScrap21,
-      cashCalculator: true,
-      awaitingPrice:
-          cashPricePiastresPerGram == null ||
-          cashPricePiastresPerGram <= BigInt.zero,
+      id: 'original_weight',
+      label: 'الوزنة الأصلية 21',
+      milligrams: _to21(originalSources),
+      karatSources: originalSources,
     ),
   ];
-  return figures;
 }

@@ -35,6 +35,7 @@ class _PhysicalCountEditorState extends State<PhysicalCountEditor> {
       for (final item in widget.assignment.itemNames)
         (name: item.name, category: item.category, karat: item.karat),
     ],
+    states: widget.assignment.itemStates,
   );
   late final _counts = {
     for (final row in _grid.rows)

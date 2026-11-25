@@ -10,8 +10,10 @@ import 'package:eldafttar/src/features/inventory/application/inventory_command_f
 import 'package:eldafttar/src/features/inventory/application/inventory_gateway.dart';
 import 'package:eldafttar/src/features/inventory/domain/inventory_models.dart';
 import 'package:eldafttar/src/features/inventory/presentation/inventory_forms.dart';
+import 'package:eldafttar/src/features/inventory/presentation/inventory_quick_forms.dart';
 import 'package:eldafttar/src/features/inventory/presentation/inventory_screen.dart';
 import 'package:eldafttar/src/features/inventory/presentation/trader_screen.dart';
+import 'package:eldafttar/src/features/inventory/presentation/trader_stock_form.dart';
 import 'package:eldafttar/src/features/onboarding/application/onboarding_store.dart';
 import 'package:eldafttar/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -368,7 +370,7 @@ void main() {
   for (final width in [320.0, 1440.0]) {
     for (final brightness in Brightness.values) {
       final suffix = '${width.toInt()}-${brightness.name}';
-      testWidgets('inventory totals $suffix', (tester) async {
+      testWidgets('inventory page $suffix', (tester) async {
         tester.view.physicalSize = Size(width, 1100);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -392,15 +394,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('inventory-available')),
-          300,
-          scrollable: _pageScroll,
-        );
         await _capture(tester, capture, 'inventory-$suffix');
-        expect(find.byKey(const Key('inventory-available')), findsOneWidget);
-        expect(find.byKey(const Key('inventory-pending')), findsOneWidget);
-        expect(find.byKey(const Key('inventory-held')), findsOneWidget);
+        // Owner feedback of 2026-11-24: the three buttons above the table and
+        // none of the old blocks under it.
+        expect(
+          find.byKey(const Key('inventory-quick-actions')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('inventory-available')), findsNothing);
+        expect(find.byKey(const Key('inventory-pending')), findsNothing);
+        expect(find.byKey(const Key('inventory-held')), findsNothing);
+        expect(tester.takeException(), isNull);
       }, timeout: const Timeout(Duration(minutes: 2)));
 
       testWidgets('trader detail $suffix', (tester) async {
@@ -439,7 +443,7 @@ void main() {
         expect(find.textContaining('ما زال في الحيازة'), findsOneWidget);
       }, timeout: const Timeout(Duration(minutes: 2)));
 
-      testWidgets('reviewed addition $suffix', (tester) async {
+      testWidgets('reviewed item $suffix', (tester) async {
         tester.view.physicalSize = Size(width, 1200);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -452,7 +456,7 @@ void main() {
         );
         await tester.pumpWidget(
           _host(
-            InventoryAdditionForm(
+            ItemEditForm(
               scope: InventoryFormScope(
                 flow: flow,
                 userId: userId,
@@ -467,24 +471,252 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.enterText(find.byKey(const Key('add-name')), 'خواتم');
-        await tester.enterText(find.byKey(const Key('add-grams')), '4.99');
-        await tester.enterText(find.byKey(const Key('add-reason')), 'وزن فعلي');
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('command-review')),
-          200,
-          scrollable: _pageScroll,
-        );
+        await tester.tap(find.byKey(const Key('item-operation')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('إضافة').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('item-name')), 'نص طقم');
+        await tester.ensureVisible(find.byKey(const Key('command-review')));
         await tester.tap(find.byKey(const Key('command-review')));
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('command-effects')),
-          200,
-          scrollable: _pageScroll,
-        );
-        await _capture(tester, capture, 'addition-review-$suffix');
-        expect(find.textContaining('4.99'), findsWidgets);
+        await _capture(tester, capture, 'item-review-$suffix');
+        expect(find.text('إضافة صنف: نص طقم'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       }, timeout: const Timeout(Duration(minutes: 2)));
+
+      // Owner answer of 2026-11-25 (B7): «إضافة إلى المخزون» on a trader's
+      // account, his weight entered item by item and reviewed.
+      testWidgets(
+        'trader weight by item $suffix',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 1100);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final capture = GlobalKey();
+          await tester.pumpWidget(
+            _host(
+              TraderStockForm(
+                scope: InventoryFormScope(
+                  flow: InventoryCommandFlow(
+                    gateway: _Inventory(),
+                    statusGateway: _Opening(),
+                    store: _Locker(),
+                  ),
+                  userId: userId,
+                  shopId: shopId,
+                  readOnly: false,
+                  day: day,
+                  reloadDay: () async => day,
+                ),
+                traderName: 'محمود',
+                receipts: [
+                  ReceiptSnapshot(
+                    id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd01',
+                    ownerKind: 'trader',
+                    policy: 'custody',
+                    traderId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+                    counterpartyName: 'محمود',
+                    productId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01',
+                    lotId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01',
+                    category: 'worked_jewelry',
+                    karat: 21,
+                    remainingMilligrams: BigInt.from(100000),
+                    remainingCount: BigInt.from(20),
+                    productName: 'وزنة',
+                  ),
+                ],
+              ),
+              brightness,
+              capture,
+            ),
+          );
+          await tester.pumpAndSettle();
+          Future<void> line(int index, String item, String g, String c) async {
+            await tester.ensureVisible(
+              find.byKey(Key('trader-stock-item-$index')),
+            );
+            await tester.tap(find.byKey(Key('trader-stock-item-$index')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(item).last);
+            await tester.pumpAndSettle();
+            await tester.enterText(
+              find.byKey(Key('trader-stock-grams-$index')),
+              g,
+            );
+            await tester.enterText(
+              find.byKey(Key('trader-stock-count-$index')),
+              c,
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await line(0, 'خواتم', '50', '10');
+          await tester.ensureVisible(
+            find.byKey(const Key('trader-stock-add-line')),
+          );
+          await tester.tap(find.byKey(const Key('trader-stock-add-line')));
+          await tester.pumpAndSettle();
+          await line(1, 'حلقان', '30', '6');
+          await tester.ensureVisible(find.byKey(const Key('command-review')));
+          await tester.tap(find.byKey(const Key('command-review')));
+          await tester.pumpAndSettle();
+          await _capture(tester, capture, 'trader-stock-$suffix');
+          expect(
+            find.text('يُسجَّل لحساب محمود: 80.00 جرام عيار 21'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+
+      // Owner answers of 2026-11-25: he enters the count of a bullion item
+      // and the weight follows; in «خصم» the count starts at zero.
+      testWidgets('weight by count $suffix', (tester) async {
+        tester.view.physicalSize = Size(width, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final capture = GlobalKey();
+        await tester.pumpWidget(
+          _host(
+            WeightAdjustForm(
+              scope: InventoryFormScope(
+                flow: InventoryCommandFlow(
+                  gateway: _Inventory(),
+                  statusGateway: _Opening(),
+                  store: _Locker(),
+                ),
+                userId: userId,
+                shopId: shopId,
+                readOnly: false,
+                day: day,
+                reloadDay: () async => day,
+              ),
+              denominations: [
+                CatalogDenomination(
+                  id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                  label: '0.25 جرام',
+                  nominalMilligrams: BigInt.from(250),
+                  active: true,
+                  createdAt: '2026-11-25T10:00:00Z',
+                ),
+              ],
+            ),
+            brightness,
+            capture,
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final choice in const [
+          (Key('weight-operation'), 'خصم'),
+          (Key('weight-type'), 'سبائك'),
+          (Key('weight-bullion-item'), '0.25 جرام'),
+        ]) {
+          await tester.tap(find.byKey(choice.$1));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(choice.$2).last);
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('weight-count-24')))
+              .controller!
+              .text,
+          '0',
+        );
+        await tester.enterText(find.byKey(const Key('weight-count-24')), '4');
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('weight-computed-24')),
+            matching: find.text('1.00'),
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(find.byKey(const Key('command-review')));
+        await tester.tap(find.byKey(const Key('command-review')));
+        await tester.pumpAndSettle();
+        await _capture(tester, capture, 'weight-by-count-$suffix');
+        expect(
+          find.text('خصم 1.00 جرام و4 قطعة: 0.25 جرام عيار 24'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }, timeout: const Timeout(Duration(minutes: 2)));
+
+      // Owner, 2026-11-24: a bullion or coin weight goes to the item he
+      // chooses. The two states the form shows when the item is missing.
+      for (final withItem in [true, false]) {
+        testWidgets('weight needs its item '
+            '${withItem ? 'not chosen' : 'none yet'} $suffix', (tester) async {
+          tester.view.physicalSize = Size(width, 1000);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final capture = GlobalKey();
+          await tester.pumpWidget(
+            _host(
+              WeightAdjustForm(
+                scope: InventoryFormScope(
+                  flow: InventoryCommandFlow(
+                    gateway: _Inventory(),
+                    statusGateway: _Opening(),
+                    store: _Locker(),
+                  ),
+                  userId: userId,
+                  shopId: shopId,
+                  readOnly: false,
+                  day: day,
+                  reloadDay: () async => day,
+                ),
+                denominations: [
+                  if (withItem)
+                    CatalogDenomination(
+                      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                      label: '100.00 جرام',
+                      nominalMilligrams: BigInt.from(100000),
+                      active: true,
+                      createdAt: '2026-11-24T10:00:00Z',
+                    ),
+                ],
+              ),
+              brightness,
+              capture,
+            ),
+          );
+          await tester.pumpAndSettle();
+          for (final choice in const [
+            (Key('weight-operation'), 'خصم'),
+            (Key('weight-type'), 'سبائك'),
+          ]) {
+            await tester.tap(find.byKey(choice.$1));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(choice.$2).last);
+            await tester.pumpAndSettle();
+          }
+          if (withItem) {
+            await tester.ensureVisible(find.byKey(const Key('command-review')));
+            await tester.tap(find.byKey(const Key('command-review')));
+            await tester.pumpAndSettle();
+          }
+          await _capture(
+            tester,
+            capture,
+            'weight-${withItem ? 'item-missing' : 'no-item'}-$suffix',
+          );
+          expect(
+            find.byKey(const Key('weight-no-item')),
+            withItem ? findsNothing : findsOneWidget,
+          );
+          expect(
+            find.text('اختر الصنف.'),
+            withItem ? findsOneWidget : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        }, timeout: const Timeout(Duration(minutes: 2)));
+      }
 
       testWidgets(
         'inventory without guidance $suffix',

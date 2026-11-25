@@ -219,43 +219,6 @@ void main() {
     );
   });
 
-  test('piece quantities close together and a named lot cannot increase', () {
-    final piece = lot(count: 2);
-    expect(
-      (reviewRemoval(
-                day: day,
-                reason: 'إخراج',
-                lines: [
-                  (
-                    lot: piece,
-                    milligrams: BigInt.from(10000),
-                    count: BigInt.one,
-                  ),
-                ],
-              )
-              as InventoryRejected<ReviewedCommand>)
-          .code,
-      InventoryIssueCode.stockPairMismatch,
-    );
-    expect(
-      (reviewCorrection(
-                day: day,
-                reason: 'جرد',
-                cashDeltas: const [],
-                metalDeltas: [
-                  MetalDecrease(
-                    lot: piece,
-                    milligrams: BigInt.from(1000),
-                    count: BigInt.one,
-                  ),
-                ],
-              )
-              as InventoryRejected<ReviewedCommand>)
-          .code,
-      InventoryIssueCode.invalidInput,
-    );
-  });
-
   test('overflow, empty reason, and scrap count stay canonical', () {
     expect(
       (reviewAddition(
@@ -453,82 +416,6 @@ void main() {
                 as InventoryRejected<ReviewedCommand>)
             .code,
         InventoryIssueCode.invalidInput,
-      );
-    },
-  );
-
-  test(
-    'named lot sale is a version 2 envelope and pending stock cannot be sold',
-    () {
-      final sold =
-          reviewExplicitLotSale(
-                day: day,
-                lot: lot(count: 2, nominalMg: 5000),
-                milligrams: BigInt.from(4000),
-                count: BigInt.one,
-                totalPiastres: BigInt.from(100000),
-                tenders: [
-                  TenderDraft(method: 'cash', piastres: BigInt.from(100000)),
-                ],
-                description: 'بيع',
-                customerName: '',
-                customerPhone: '',
-                note: '',
-                pricing: {
-                  'base_piastres': '120000',
-                  'workmanship_piastres': '0',
-                  'other_charges_piastres': '0',
-                  'other_charges_label': '',
-                  'discount_piastres': '20000',
-                },
-              )
-              as InventoryAccepted<ReviewedCommand>;
-      expect(sold.value.payload['version'], 2);
-      expect(sold.value.kind, 'sale');
-      expect(sold.value.payload.containsKey('lot_identities'), isFalse);
-      final selection =
-          (sold.value.payload['lot_selections'] as List).single as Map;
-      expect(selection['lot_id'], lotId);
-      expect(selection['milligrams'], '4000');
-      expect(selection['count'], '1');
-      expect(sold.value.notes, contains('named_lot'));
-      expect(
-        (reviewExplicitLotSale(
-                  day: day,
-                  lot: lot(stockClass: StockClass.ownedPending),
-                  milligrams: BigInt.from(1000),
-                  count: BigInt.one,
-                  totalPiastres: BigInt.from(1000),
-                  tenders: [
-                    TenderDraft(method: 'cash', piastres: BigInt.from(1000)),
-                  ],
-                  description: '',
-                  customerName: '',
-                  customerPhone: '',
-                  note: '',
-                )
-                as InventoryRejected<ReviewedCommand>)
-            .code,
-        InventoryIssueCode.invalidInput,
-      );
-      expect(
-        (reviewExplicitLotSale(
-                  day: day,
-                  lot: lot(count: 2),
-                  milligrams: BigInt.from(1000),
-                  count: BigInt.one,
-                  totalPiastres: BigInt.from(1000),
-                  tenders: [
-                    TenderDraft(method: 'cash', piastres: BigInt.from(900)),
-                  ],
-                  description: '',
-                  customerName: '',
-                  customerPhone: '',
-                  note: '',
-                )
-                as InventoryRejected<ReviewedCommand>)
-            .code,
-        InventoryIssueCode.tenderMismatch,
       );
     },
   );

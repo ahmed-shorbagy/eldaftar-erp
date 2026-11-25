@@ -210,5 +210,15 @@ StaffCountAssignment parseStaffCountAssignment(Object? raw) {
     itemNames: value.containsKey('item_names')
         ? [for (final row in _list(value['item_names'], 200)) _itemName(row)]
         : const [],
+    itemStates: value['item_states'] is List
+        ? {
+            for (final row in _list(value['item_states'], 500))
+              if (_map(row) case {
+                'name': final String name,
+                'active': final bool active,
+              })
+                name: active,
+          }
+        : const {},
   );
 }

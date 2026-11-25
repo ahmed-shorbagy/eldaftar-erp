@@ -4,6 +4,15 @@ enum ShopMemberRole { owner, partner, employee }
 
 enum ShopPermission { sale, purchase, inventory, expense, reports, invoiceSend }
 
+/// What an employee may hold (owner answer of 2026-11-25: «الموظف ما بيبانلوش
+/// غير صفحة الدفتر اليومي، البيع والشراء، أي صلاحيات تانية ما تدخلوش»). The
+/// owner sets a partner's grants freely.
+const kEmployeeShopPermissions = {ShopPermission.sale, ShopPermission.purchase};
+
+/// The grants the owner may give a member of [role].
+Set<ShopPermission> grantablePermissions(String role) =>
+    role == 'employee' ? kEmployeeShopPermissions : kAllShopPermissions;
+
 const kAllShopPermissions = {
   ShopPermission.sale,
   ShopPermission.purchase,
@@ -156,7 +165,9 @@ class ShopAccount {
   bool get isEmployee => memberRole == ShopMemberRole.employee;
 
   bool hasPermission(ShopPermission permission) =>
-      isOwner || grants.contains(permission);
+      isOwner ||
+      (grants.contains(permission) &&
+          (!isEmployee || kEmployeeShopPermissions.contains(permission)));
 
   ShopAccount copyWith({
     String? name,

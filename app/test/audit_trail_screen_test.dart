@@ -109,7 +109,7 @@ void main() {
         entryOf(
           'row-2',
           actor: null,
-          label: 'خصم مخزون',
+          label: 'خصم وزنة',
           family: AuditTrailFamily.deduction,
         ),
       ],
@@ -118,6 +118,8 @@ void main() {
 
     expect(find.text('سجل العمليات'), findsWidgets);
     expect(find.text('حذف عملية'), findsOneWidget);
+    // The label is the server's text: the owner's words since 2026-11-24.
+    expect(find.text('خصم وزنة'), findsOneWidget);
     expect(find.text('الاسم غير متاح'), findsOneWidget);
     expect(find.textContaining('تسلسل 4'), findsWidgets);
     expect(find.byIcon(Icons.delete_outline), findsNothing);

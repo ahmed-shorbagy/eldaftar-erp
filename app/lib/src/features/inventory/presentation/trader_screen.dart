@@ -21,6 +21,7 @@ import 'inventory_copy.dart';
 import 'inventory_forms.dart';
 import 'inventory_widgets.dart';
 import 'trader_statement_pdf.dart';
+import 'trader_stock_form.dart';
 import '../../daily_ledger/presentation/opening_copy.dart';
 
 typedef TraderPdfShare = Future<void> Function(Uint8List bytes);
@@ -41,7 +42,12 @@ class TraderScreen extends StatefulWidget {
     this.sharePdf,
     this.refreshGeneration = 0,
     this.syncTicks,
+    this.initialTraderId,
   });
+
+  /// The trader an alert of «الجرد الفوري» names: the page opens on his
+  /// account (owner answer of 2026-11-25: «هيفتح لي الحساب بتاعه»).
+  final String? initialTraderId;
 
   final InventoryGateway gateway;
   final OpeningGateway statusGateway;
@@ -93,6 +99,14 @@ class _TraderScreenState extends State<TraderScreen> {
   List<LotSnapshot> _lots = const [];
   List<GoldObligationView> _gold = const [];
   bool _sharing = false;
+  late String? _initialTrader = widget.initialTraderId;
+  final _detailKey = GlobalKey();
+
+  /// The trader's weights that were not added to stock yet.
+  List<ReceiptSnapshot> get _pendingReceipts => [
+    for (final receipt in _receipts)
+      if (receipt.remainingMilligrams > BigInt.zero) receipt,
+  ];
 
   BigInt get _pendingOnPage {
     var total = BigInt.zero;
@@ -229,8 +243,18 @@ class _TraderScreenState extends State<TraderScreen> {
           _gold = const [];
         }
       });
-      final selected = _detail?.id;
+      final fromAlert = _initialTrader;
+      _initialTrader = null;
+      final selected = fromAlert ?? _detail?.id;
       if (selected != null) await _openTrader(selected, quiet: true);
+      if (fromAlert != null && mounted && _detail != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = _detailKey.currentContext;
+          if (target != null && target.mounted) {
+            Scrollable.ensureVisible(target, alignment: 0);
+          }
+        });
+      }
     } finally {
       _reloadInFlight = false;
       final reload = _reloadPending;
@@ -457,11 +481,49 @@ class _TraderScreenState extends State<TraderScreen> {
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => page));
     final id = _detail?.id;
-    if (saved == true && id != null) {
+    if (saved == true) {
       await _load();
-      if (mounted) await _openTrader(id, quiet: true);
+      if (mounted && id != null) await _openTrader(id, quiet: true);
     }
   }
+
+  /// «استلام ذهب» moved here from «الجرد الفوري» when the owner cleared
+  /// everything under its table (feedback of 2026-11-24).
+  Future<void> _openReceipt() async {
+    var denominations = const <CatalogDenomination>[];
+    var coins = const <CatalogCoin>[];
+    try {
+      denominations =
+          (await widget.gateway.denominations(
+            callerUserId: widget.userId,
+          )).items ??
+          denominations;
+      coins =
+          (await widget.gateway.coins(callerUserId: widget.userId)).items ??
+          coins;
+    } catch (_) {
+      // The form still saves a weight without a bullion or coin item.
+    }
+    if (!mounted) return;
+    await _openForm(
+      InventoryReceiptForm(
+        scope: _scope,
+        traders: _traders,
+        denominations: denominations,
+        coins: coins,
+      ),
+    );
+  }
+
+  Future<void> _openGoldAcquisition() => _openForm(
+    GoldAcquisitionForm(
+      scope: _scope,
+      traders: _traders,
+      traderCursor: _nextCursor,
+      loadTraders: (cursor) =>
+          widget.gateway.traders(callerUserId: widget.userId, cursor: cursor),
+    ),
+  );
 
   Future<void> _openReceiptAction(ReceiptSnapshot receipt) async {
     if (receipt.remainingMilligrams <= BigInt.zero) return;
@@ -500,6 +562,43 @@ class _TraderScreenState extends State<TraderScreen> {
         ),
       );
     }
+  }
+
+  /// «إضافة إلى المخزون» on his account (owner answer of 2026-11-25). A
+  /// weight of items is entered item by item; any other weight opens the
+  /// step it already had.
+  Future<void> _openAddToStock() async {
+    final detail = _detail;
+    final pending = _pendingReceipts;
+    if (detail == null || pending.isEmpty) return;
+    final byItem = pending.where(traderWeightByItem).toList();
+    if (byItem.isEmpty) {
+      await _openReceiptAction(pending.first);
+      return;
+    }
+    final states = await readItemNameStates(widget.gateway, widget.userId);
+    var known = const <String>[];
+    try {
+      final products = await widget.gateway.products(
+        callerUserId: widget.userId,
+      );
+      known = [
+        for (final product in products.items ?? const <CatalogProduct>[])
+          if (product.category == 'worked_jewelry') product.name,
+      ];
+    } catch (_) {
+      // The built-in names and the ones he added are still offered.
+    }
+    if (!mounted) return;
+    await _openForm(
+      TraderStockForm(
+        scope: _scope,
+        traderName: detail.displayName,
+        receipts: byItem,
+        itemNames: known,
+        itemStates: states,
+      ),
+    );
   }
 
   Future<void> _openManualLink(ReceiptSnapshot receipt) async {
@@ -564,6 +663,33 @@ class _TraderScreenState extends State<TraderScreen> {
           key: const Key('trader-search-go'),
           onPressed: _load,
           child: const Text('بحث'),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('trader-receipt'),
+                onPressed: widget.readOnly || _day == null
+                    ? null
+                    : _openReceipt,
+                child: const Text('استلام ذهب', textAlign: TextAlign.center),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('trader-gold-buy'),
+                onPressed: widget.readOnly || _day == null
+                    ? null
+                    : _openGoldAcquisition,
+                child: const Text(
+                  'شراء مقابل ذهب',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         if (_pendingOnPage > BigInt.zero)
@@ -634,9 +760,42 @@ class _TraderScreenState extends State<TraderScreen> {
           const SizedBox(height: 16),
           Text(
             detail.displayName,
+            key: _detailKey,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
+          if (_pendingReceipts.isNotEmpty) ...[
+            Card(
+              key: const Key('trader-pending-weight'),
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'وزنة لم تضاف إلى المخزون: '
+                      '${gramsOf(_pendingReceipts.fold(BigInt.zero, (sum, receipt) => sum + receipt.remainingMilligrams))} جرام',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      key: const Key('trader-add-to-stock'),
+                      onPressed: widget.readOnly || _day == null
+                          ? null
+                          : _openAddToStock,
+                      child: const Text('إضافة إلى المخزون'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Text(
             'ما استُلم أصلاً ${gramsOf(detail.originalHeldMilligrams)} جرام. '
             'ما زال في الحيازة ${gramsOf(detail.currentHeldMilligrams)} جرام. '

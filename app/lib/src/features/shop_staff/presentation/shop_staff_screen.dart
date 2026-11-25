@@ -176,7 +176,7 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
   }
 
   Future<void> _editGrants(ShopStaffMember member) async {
-    final draft = Set<ShopPermission>.of(member.grants);
+    final draft = member.grants.intersection(grantablePermissions(member.role));
     final saved = await showDialog<Set<ShopPermission>>(
       context: context,
       builder: (dialog) => StatefulBuilder(
@@ -187,17 +187,18 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final permission in ShopPermission.values)
-                  CheckboxListTile(
-                    value: draft.contains(permission),
-                    title: Text(_labels[permission]!),
-                    onChanged: (value) => setLocal(() {
-                      if (value == true) {
-                        draft.add(permission);
-                      } else {
-                        draft.remove(permission);
-                      }
-                    }),
-                  ),
+                  if (grantablePermissions(member.role).contains(permission))
+                    CheckboxListTile(
+                      value: draft.contains(permission),
+                      title: Text(_labels[permission]!),
+                      onChanged: (value) => setLocal(() {
+                        if (value == true) {
+                          draft.add(permission);
+                        } else {
+                          draft.remove(permission);
+                        }
+                      }),
+                    ),
               ],
             ),
           ),
@@ -300,23 +301,29 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
                         selected: {_role},
                         onSelectionChanged: _busy || !widget.canWrite()
                             ? null
-                            : (value) => setState(() => _role = value.first),
+                            : (value) => setState(() {
+                                _role = value.first;
+                                _selected.retainAll(
+                                  grantablePermissions(_role),
+                                );
+                              }),
                       ),
                       const SizedBox(height: 8),
                       for (final permission in ShopPermission.values)
-                        CheckboxListTile(
-                          value: _selected.contains(permission),
-                          title: Text(_labels[permission]!),
-                          onChanged: _busy || !widget.canWrite()
-                              ? null
-                              : (value) => setState(() {
-                                  if (value == true) {
-                                    _selected.add(permission);
-                                  } else {
-                                    _selected.remove(permission);
-                                  }
-                                }),
-                        ),
+                        if (grantablePermissions(_role).contains(permission))
+                          CheckboxListTile(
+                            value: _selected.contains(permission),
+                            title: Text(_labels[permission]!),
+                            onChanged: _busy || !widget.canWrite()
+                                ? null
+                                : (value) => setState(() {
+                                    if (value == true) {
+                                      _selected.add(permission);
+                                    } else {
+                                      _selected.remove(permission);
+                                    }
+                                  }),
+                          ),
                       FilledButton(
                         key: const Key('shop-staff-create'),
                         onPressed: _busy || !widget.canWrite() ? null : _create,
@@ -347,7 +354,7 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
                               subtitle: Text(
                                 '${member.role == 'partner' ? 'شريك' : 'موظف'}'
                                 '${member.phone == null ? '' : ' · ${member.phone}'}'
-                                '\n${member.grants.map((g) => _labels[g]).join('، ')}',
+                                '\n${member.grants.intersection(grantablePermissions(member.role)).map((g) => _labels[g]).join('، ')}',
                               ),
                               isThreeLine: true,
                               trailing: Wrap(

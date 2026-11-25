@@ -3,112 +3,20 @@ import 'package:flutter/material.dart';
 import '../../../theme/amount_format.dart';
 import '../../../theme/app_theme.dart';
 import '../../../theme/app_tokens.dart';
-import '../../daily_ledger/domain/opening_issue.dart';
-import '../../daily_ledger/domain/quantities.dart';
-import '../../daily_ledger/presentation/ledger_balance_sections.dart';
 import '../domain/inventory_item_grid.dart';
 
 /// Pooled opening stock has no item name; the table says so plainly.
 String inventoryGridItemLabel(String name) =>
     name == 'رصيد افتتاحي مجمّع' ? 'رصيد افتتاحي (بدون صنف)' : name;
 
-String _count(BigInt value) => value.toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+(?!\d))'),
-  (_) => ',',
-);
-
-/// Six figures at the top of «الجرد الفوري», like the ledger home figures.
-class InventoryInsightsStrip extends StatelessWidget {
-  const InventoryInsightsStrip({super.key, required this.insights});
-
-  final InventoryInsights insights;
-
-  @override
-  Widget build(BuildContext context) {
-    final cash = Piastres.parseWire(insights.cashPiastres.toString());
-    final tiles = <Widget>[
-      LedgerMetricTile(
-        key: const Key('inventory-insight-worked'),
-        compact: true,
-        label: 'وزن الأصناف',
-        value: displayGrams(insights.workedMilligrams.toString()),
-        unit: 'جرام',
-        icon: Icons.diamond_outlined,
-        tone: LedgerMetricTone.primary,
-      ),
-      LedgerMetricTile(
-        key: const Key('inventory-insight-pieces'),
-        compact: true,
-        label: 'عدد القطع',
-        value: insights.workedCountKnown ? _count(insights.workedCount) : '—',
-        unit: 'قطعة',
-        icon: Icons.format_list_numbered,
-        tone: LedgerMetricTone.primary,
-      ),
-      LedgerMetricTile(
-        key: const Key('inventory-insight-scrap'),
-        compact: true,
-        label: 'الكسر',
-        value: displayGrams(insights.scrapMilligrams.toString()),
-        unit: 'جرام',
-        icon: Icons.content_cut_outlined,
-        tone: LedgerMetricTone.negative,
-      ),
-      LedgerMetricTile(
-        key: const Key('inventory-insight-bullion'),
-        compact: true,
-        label: 'السبائك',
-        value: displayGrams(insights.bullionMilligrams.toString()),
-        unit: 'جرام',
-        icon: Icons.view_in_ar_outlined,
-        tone: LedgerMetricTone.neutral,
-      ),
-      LedgerMetricTile(
-        key: const Key('inventory-insight-coins'),
-        compact: true,
-        label: 'الجنيهات',
-        value: _count(insights.coinCount),
-        unit: 'قطعة',
-        icon: Icons.monetization_on_outlined,
-        tone: LedgerMetricTone.neutral,
-      ),
-      LedgerMetricTile(
-        key: const Key('inventory-insight-cash'),
-        compact: true,
-        label: 'النقدية',
-        value: cash is Accepted<Piastres>
-            ? displayPounds(cash.value.poundsText)
-            : '—',
-        unit: 'جنيه',
-        icon: Icons.payments_outlined,
-        tone: LedgerMetricTone.positive,
-      ),
-    ];
-    return LayoutBuilder(
-      key: const Key('inventory-insights'),
-      builder: (context, constraints) {
-        final perRow = constraints.maxWidth >= 600 ? 3 : 2;
-        return Column(
-          children: [
-            for (var start = 0; start < tiles.length; start += perRow) ...[
-              if (start > 0) const SizedBox(height: AppTokens.spaceSm),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = start; i < start + perRow; i++) ...[
-                    if (i > start) const SizedBox(width: AppTokens.spaceSm),
-                    Expanded(
-                      child: i < tiles.length ? tiles[i] : const SizedBox(),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
+/// A count with thousands grouped; below zero it carries the same minus sign
+/// as the weight under it.
+String _count(BigInt value) {
+  final digits = value.abs().toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return value.isNegative ? '−$digits' : digits;
 }
 
 /// «الأصناف حسب العيار»: item rows, one column per visible karat.
@@ -120,7 +28,6 @@ class InventoryItemGridView extends StatelessWidget {
     required this.expanded,
     required this.onExpanded,
     required this.onOrder,
-    required this.onCell,
     this.loading = false,
     this.failed = false,
     this.onRetry,
@@ -131,7 +38,6 @@ class InventoryItemGridView extends StatelessWidget {
   final bool expanded;
   final ValueChanged<bool> onExpanded;
   final VoidCallback onOrder;
-  final void Function(String itemName, int karat) onCell;
   final bool loading;
   final bool failed;
   final VoidCallback? onRetry;
@@ -231,7 +137,6 @@ class InventoryItemGridView extends StatelessWidget {
                 karats: visible,
                 nameWidth: nameWidth,
                 cellWidth: cell,
-                onCell: onCell,
               );
               if (fits) return table;
               return SingleChildScrollView(
@@ -262,14 +167,12 @@ class _Table extends StatelessWidget {
     required this.karats,
     required this.nameWidth,
     required this.cellWidth,
-    required this.onCell,
   });
 
   final InventoryItemGrid grid;
   final List<int> karats;
   final double nameWidth;
   final double cellWidth;
-  final void Function(String itemName, int karat) onCell;
 
   @override
   Widget build(BuildContext context) {
@@ -377,62 +280,23 @@ class _Table extends StatelessWidget {
             ),
             cells: [
               for (final karat in karats)
-                item.cells[karat] == null ||
-                        item.cells[karat]!.milligrams == BigInt.zero
-                    ? Center(
-                        key: Key('inventory-grid-cell-${item.itemName}-$karat'),
-                        child: value(count: '0', grams: '0.00'),
-                      )
-                    : InkWell(
-                        key: Key('inventory-grid-cell-${item.itemName}-$karat'),
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => onCell(item.itemName, karat),
-                        child: value(
+                Center(
+                  key: Key('inventory-grid-cell-${item.itemName}-$karat'),
+                  // A balance below zero may leave pieces with no weight.
+                  child:
+                      item.cells[karat] == null ||
+                          (item.cells[karat]!.milligrams == BigInt.zero &&
+                              item.cells[karat]!.count == BigInt.zero)
+                      ? value(count: '0', grams: '0.00')
+                      : value(
                           count: countOf(item.cells[karat]!),
                           grams: displayGrams(
                             item.cells[karat]!.milligrams.toString(),
                           ),
                         ),
-                      ),
+                ),
             ],
           ),
-        row(
-          key: const Key('inventory-grid-scrap'),
-          name: Text('كسر', style: theme.textTheme.bodyMedium),
-          cells: [
-            for (final karat in karats)
-              // An empty cell reads «0.00», as in the item rows above, so the
-              // row is not a blank band.
-              grid.scrapByKarat[karat] == null
-                  ? value(count: '—', grams: '0.00')
-                  : value(
-                      count: '—',
-                      grams: displayGrams(grid.scrapByKarat[karat]!.toString()),
-                    ),
-          ],
-        ),
-        row(
-          key: const Key('inventory-grid-total'),
-          top: true,
-          name: Text(
-            'الإجمالي',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          cells: [
-            for (final karat in karats)
-              grid.totals[karat] == null
-                  ? value(count: '0', grams: '0.00', bold: true)
-                  : value(
-                      count: countOf(grid.totals[karat]!),
-                      grams: displayGrams(
-                        grid.totals[karat]!.milligrams.toString(),
-                      ),
-                      bold: true,
-                    ),
-          ],
-        ),
       ],
     );
   }

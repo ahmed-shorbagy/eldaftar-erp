@@ -2,6 +2,8 @@
 
 Status: implemented, locally verified and development-deployed for the bounded staff/profile slice on 2026-10-26. [Validation](../reviews/shop-staff-2026-10-26/validation.md), [deployment/preservation](../reviews/shop-staff-2026-10-26/deployment.md). Frontend publication and owner acceptance remain pending.
 
+Changed by [ADR 0053](0053-owner-answers-2026-11-25.md) on 2026-11-25: an employee holds sale and purchase only; a partner's grants stay the owner's choice.
+
 Related requirement IDs: ID-02, SET-01 (profile edit portion), DOC-02 (pending-send with dispatch grant)
 Supersedes: the no-staff / no-partner / no-grant parts of [ADR 0003](0003-owner-only-shop-access.md) and D10. Does not supersede [ADR 0023](0023-owner-meeting-calendar-pdf-and-closing-counts.md) for temporary physical-count assignments or owner-only financial-close confirmation.
 

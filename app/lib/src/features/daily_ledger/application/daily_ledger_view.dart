@@ -1,4 +1,3 @@
-import '../domain/opening_issue.dart';
 import '../domain/postgres_integer.dart';
 import '../domain/quantities.dart';
 
@@ -50,16 +49,12 @@ final class DailyLedgerView {
     if (!isConfirmed) return null;
     final values = <BigInt>[];
     for (final line in cash) {
-      final parsed = Piastres.parseWire(line.piastres);
-      if (parsed is! Accepted<Piastres>) return null;
-      values.add(parsed.value.value);
+      final parsed = parseSignedBalance(line.piastres);
+      if (parsed == null) return null;
+      values.add(parsed);
     }
     final total = PostgresInteger.checkedSum(values);
-    if (total == null) return null;
-    final parsedTotal = Piastres.parseWire(total.toString());
-    return parsedTotal is Accepted<Piastres>
-        ? parsedTotal.value.poundsText
-        : null;
+    return total == null ? null : signedDecimalText(total, 2);
   }
 }
 

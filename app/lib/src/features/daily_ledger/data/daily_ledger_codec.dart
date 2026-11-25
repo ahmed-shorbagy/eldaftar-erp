@@ -437,8 +437,9 @@ LedgerCashLine _cashLine(Object? row) {
       (archived != null && archived is! bool)) {
     throw const FormatException('cash');
   }
-  final parsed = Piastres.parseWire(piastres);
-  if (parsed is! Accepted<Piastres> || parsed.value.poundsText != pounds) {
+  // A cash balance may be below zero (ADR 0051).
+  final parsed = parseSignedBalance(piastres);
+  if (parsed == null || signedDecimalText(parsed, 2) != pounds) {
     throw const FormatException('cash');
   }
   return LedgerCashLine(
@@ -497,14 +498,13 @@ LedgerStockLine _stockLine(Object? row) {
       _stockLabels[categoryCode] != label) {
     throw const FormatException('stock');
   }
-  final weight = Milligrams.parseWire(milligrams);
-  final pieces = PieceCount.parseWire(count);
-  if (weight is! Accepted<Milligrams> ||
-      pieces is! Accepted<PieceCount> ||
-      weight.value.exactGramsText != grams ||
-      pieces.value.wire != count ||
-      (weight.value.value == BigInt.zero) !=
-          (pieces.value.value == BigInt.zero)) {
+  // A stock balance may be below zero, and its weight and count no longer
+  // have to reach zero together (ADR 0051).
+  final weight = parseSignedBalance(milligrams);
+  final pieces = parseSignedBalance(count);
+  if (weight == null ||
+      pieces == null ||
+      signedDecimalText(weight, 3) != grams) {
     throw const FormatException('stock');
   }
   return LedgerStockLine(
@@ -547,8 +547,8 @@ LedgerScrapLine _scrapLine(Object? row) {
       !ScrapKarats.allowed.contains(karat)) {
     throw const FormatException('scrap');
   }
-  final weight = Milligrams.parseWire(milligrams);
-  if (weight is! Accepted<Milligrams> || weight.value.exactGramsText != grams) {
+  final weight = parseSignedBalance(milligrams);
+  if (weight == null || signedDecimalText(weight, 3) != grams) {
     throw const FormatException('scrap');
   }
   return LedgerScrapLine(

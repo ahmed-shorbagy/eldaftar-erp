@@ -56,11 +56,11 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
     super.dispose();
   }
 
-  Piastres? _balance(CashMethod method) {
+  /// A method's balance in piastres. It may be below zero (ADR 0051).
+  BigInt? _balance(CashMethod method) {
     for (final line in widget.cash) {
       if (line.method == method.code) {
-        final parsed = Piastres.parseWire(line.piastres);
-        return parsed is Accepted<Piastres> ? parsed.value : null;
+        return parseSignedBalance(line.piastres);
       }
     }
     return null;
@@ -75,9 +75,10 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
         amount.value.value == BigInt.zero ||
         available == null ||
         destination == null ||
-        amount.value.value > available.value ||
-        PostgresInteger.checkedAdd(destination.value, amount.value.value) ==
-            null ||
+        // The owner's rule of 2026-11-24: a transfer goes through even
+        // when it takes the method below zero.
+        !PostgresInteger.fits(available - amount.value.value) ||
+        !PostgresInteger.fits(destination + amount.value.value) ||
         _note.text.trim().length > 1000) {
       setState(() => _message = 'راجع الوسيلتين والمبلغ والرصيد والملاحظة.');
       return;
@@ -248,7 +249,7 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'الرصيد المتاح: ${displayPounds(source?.poundsText ?? '—')}',
+                      'الرصيد المتاح: ${source == null ? '—' : _pounds(source)}',
                     ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<CashMethod>(
@@ -307,11 +308,11 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
                             const SizedBox(height: 12),
                             Text(
                               'بعد التحويل — ${cashMethodLabel(_from)}: '
-                              '${_pounds(source!.value - amount.value)}',
+                              '${_pounds(source! - amount.value)}',
                             ),
                             Text(
                               'بعد التحويل — ${cashMethodLabel(_to)}: '
-                              '${_pounds(destination!.value + amount.value)}',
+                              '${_pounds(destination! + amount.value)}',
                             ),
                             const Text('إجمالي النقدية والذهب لا يتغيران.'),
                           ],
@@ -392,8 +393,5 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
   }
 }
 
-String _pounds(BigInt piastres) {
-  final whole = piastres ~/ BigInt.from(100);
-  final fraction = (piastres % BigInt.from(100)).toString().padLeft(2, '0');
-  return displayPounds('$whole.$fraction');
-}
+String _pounds(BigInt piastres) =>
+    displayPounds(signedDecimalText(piastres, 2));

@@ -33,9 +33,12 @@ String inventoryIssueCopy(InventoryIssueCode code) => switch (code) {
   InventoryIssueCode.tenderMismatch => 'المدفوع أكبر من السعر المتفق عليه.',
   InventoryIssueCode.emptyCommand => 'حدّد التغيير المطلوب قبل المراجعة.',
   InventoryIssueCode.duplicateLine => 'تكرر السطر أو وسيلة الدفع.',
-  InventoryIssueCode.negativeBalance => 'التصحيح يجعل الرصيد سالباً.',
   InventoryIssueCode.custodyRequiresTransfer =>
     'قطع الأمانة تحتاج إلى نقل الملكية أولًا قبل إضافتها أو ربطها بالمخزون.',
+  InventoryIssueCode.itemExists => 'الصنف موجود بالفعل.',
+  InventoryIssueCode.itemHasStock =>
+    'الصنف فيه وزنة أو عدد. اجعل رصيده صفرًا أولًا ثم احذفه.',
+  InventoryIssueCode.itemRequired => 'اختر الصنف قبل المراجعة.',
 };
 
 String inventoryFailureCopy(String code) {
@@ -55,6 +58,12 @@ String inventoryFailureCopy(String code) {
   }
   if (code == 'negative_owned_balance' || code == 'negative_balance') {
     return 'العملية تجعل رصيداً مملوكاً سالباً.';
+  }
+  if (code == 'item_exists') {
+    return inventoryIssueCopy(InventoryIssueCode.itemExists);
+  }
+  if (code == 'item_has_stock') {
+    return inventoryIssueCopy(InventoryIssueCode.itemHasStock);
   }
   if (code == 'other_pending') {
     return 'توجد عملية مالية معلّقة. أكمل التحقق قبل عملية جديدة.';
@@ -84,14 +93,10 @@ String inventoryNoteCopy(String note) => switch (note) {
   'full_quantity' => 'كامل الكمية المتبقية.',
   'partial_settlement' => 'تسوية جزئية للمستحق.',
   'full_settlement' => 'تسوية كاملة للمستحق.',
-  'same_karat' =>
-    'التحويل يبقي العيار نفسه ولا يحوّل بين العيارات أو بين الذهب والنقد.',
-  'adjustment_clearing' => 'فرق الجرد يبقى ظاهراً ويُقابل حساب التسوية.',
   'catalog_only' => 'حفظ في الكتالوج بلا أثر على النقد أو الذهب.',
   'explicit_obligation_karat' =>
     'عيار المستحق مكتوب صراحة وليس تحويلاً لوزن القطعة.',
   'linked_trader' => 'المستحق مربوط بتاجر محدد، لا باسم معروض.',
-  'named_lot' => 'البيع يخص الدفعة المختارة، وليس صرفًا بأسبقية الدخول.',
   _ => note,
 };
 
@@ -160,65 +165,3 @@ String receiptOptionLabel(ReceiptSnapshot item) {
       : ' — ${item.remainingCount} قطعة';
   return '${item.id} — $name — المتبقي ${gramsOf(item.remainingMilligrams)} جرام$count';
 }
-
-String lotIdentityCopy(LotSnapshot lot) {
-  final lines = <String>[
-    if (lot.denominationId != null) 'هوية السبيكة ${lot.denominationId}',
-    if (lot.coinTypeId != null) 'هوية العملة ${lot.coinTypeId}',
-    if (lot.nominalMilligrams != null)
-      'الاسمي ${gramsOf(lot.nominalMilligrams!)} جرام ليس وزن المخزون',
-    if (lot.nominalMilligrams == null && lot.coinNominalMilligrams != null)
-      'الاسمي ${gramsOf(lot.coinNominalMilligrams!)} جرام ليس وزن المخزون',
-  ];
-  return lines.join('\n');
-}
-
-const inventoryGuideSteps = <({String title, String description, String action})>[
-  (
-    title: 'ابحث في المخزون الفعلي',
-    description: 'حقل البحث أدناه يصفّي الأسماء المعروضة من الخادم.',
-    action: 'الانتقال إلى البحث',
-  ),
-  (
-    title: 'ثلاث كميات منفصلة',
-    description:
-        'المتاح للبيع غير المملوك بانتظار الاعتراف وغير أمانة التاجر. لا تُجمع في رصيد واحد.',
-    action: 'إظهار الإجماليات',
-  ),
-  (
-    title: 'صفِّ حسب الحيازة',
-    description:
-        'اختر المتاح أو الانتظار أو الأمانة من قائمة التصفية الحقيقية.',
-    action: 'الانتقال إلى التصفية',
-  ),
-  (
-    title: 'الأمر يراجع قبل الحفظ',
-    description:
-        'زر الإضافة يفتح النموذج الحقيقي. الإرشاد لا يرسل أمراً ولا يكتب رصيداً معلقاً.',
-    action: 'الانتقال إلى الإضافة',
-  ),
-];
-
-const traderGuideSteps = <({String title, String description, String action})>[
-  (
-    title: 'ابحث عن تاجر',
-    description: 'البحث يستخدم الاسم الظاهر في قائمة التجار.',
-    action: 'الانتقال إلى البحث',
-  ),
-  (
-    title: 'الأمانة ليست مخزوناً مملوكاً',
-    description: 'تفاصيل التاجر تفصل ما استُلم أصلاً عما هو ما زال في الحيازة.',
-    action: 'إظهار القائمة',
-  ),
-  (
-    title: 'كشف عربي',
-    description: 'زر الكشف يبني بياناً من الأرقام المؤكدة بعد فتح التاجر.',
-    action: 'الانتقال إلى الكشف',
-  ),
-  (
-    title: 'بيانات التاجر',
-    description:
-        'اكتب الاسم في الحقل الحقيقي. الحفظ يتم بعد المراجعة ولا يتم من الإرشاد.',
-    action: 'الانتقال إلى الاسم',
-  ),
-];

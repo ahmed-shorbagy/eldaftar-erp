@@ -35,6 +35,9 @@ final class ClosingGridRejected extends ClosingGridDraft {
 ///
 /// [bookStock] is counts['stock'] (list of {category, karat, count, milligrams}).
 /// [shopNames] are (name, category, karat) from InventoryGateway.products.
+/// [states] are the names the owner added or deleted with «إضافة أو حذف صنف»:
+/// a deleted item leaves the count and an added one is listed (owner answer
+/// of 2026-11-25: «لما يتحذف هيتشال من تقفيل اليومية … من كل حتة»).
 final class ClosingItemGrid {
   const ClosingItemGrid({
     required this.jewelryKarats,
@@ -55,6 +58,7 @@ final class ClosingItemGrid {
   factory ClosingItemGrid.build({
     required List<Map<String, Object?>> bookStock,
     required List<({String name, String category, int karat})> shopNames,
+    ItemNameStates states = const {},
   }) {
     final jewelryKarats = [
       for (final karat in _jewelryOrder)
@@ -65,18 +69,13 @@ final class ClosingItemGrid {
     ];
     final rows = <ClosingGridRow>[];
     if (jewelryKarats.isNotEmpty) {
-      final seen = <String>{};
-      for (final name in builtInJewelry) {
-        seen.add(name);
-        rows.add(ClosingGridRow(name, 'worked_jewelry', jewelryKarats));
-      }
-      for (final product in shopNames) {
-        final name = canonicalJewelryName(product.name);
-        if (product.category != 'worked_jewelry' ||
-            !jewelryKarats.contains(product.karat) ||
-            !seen.add(name)) {
-          continue;
-        }
+      final known = [
+        for (final product in shopNames)
+          if (product.category == 'worked_jewelry' &&
+              jewelryKarats.contains(product.karat))
+            product.name,
+      ];
+      for (final name in shopJewelryItems(states, alsoKnown: known)) {
         rows.add(ClosingGridRow(name, 'worked_jewelry', jewelryKarats));
       }
     }

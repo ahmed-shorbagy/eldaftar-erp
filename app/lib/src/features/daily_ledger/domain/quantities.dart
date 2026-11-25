@@ -31,6 +31,28 @@ String twoDecimalGrams(BigInt milligrams, {bool grouped = false}) {
 BigInt matchRecordedWeight(BigInt entered, BigInt recorded) =>
     twoDecimalGrams(entered) == twoDecimalGrams(recorded) ? recorded : entered;
 
+/// A balance in its smallest unit (piastres, milligrams, pieces). Since the
+/// owner's rule of 2026-11-24 (ADR 0051) a sale or a deduction goes through
+/// when cash or stock is short, so a balance may be below zero. An amount
+/// inside an operation is never negative and keeps the unsigned parsers.
+/// Returns null when the text is not a canonical integer.
+BigInt? parseSignedBalance(String input) {
+  final negative = input.startsWith('-');
+  final body = negative ? input.substring(1) : input;
+  if (!_wire.hasMatch(body) || (negative && body == '0')) return null;
+  final value = negative ? -BigInt.parse(body) : BigInt.parse(body);
+  return PostgresInteger.fits(value) ? value : null;
+}
+
+/// A balance as the server writes it beside the integer: `-1234.05` for
+/// piastres ([digits] 2), `20.000` for milligrams ([digits] 3).
+String signedDecimalText(BigInt value, int digits) {
+  final unit = BigInt.from(10).pow(digits);
+  final magnitude = value.abs();
+  final fraction = (magnitude % unit).toString().padLeft(digits, '0');
+  return '${value.isNegative ? '-' : ''}${magnitude ~/ unit}.$fraction';
+}
+
 OpeningIssueCode? _signOrEmpty(String text) {
   if (text.isEmpty) return OpeningIssueCode.invalidInput;
   if (text.startsWith('-')) return OpeningIssueCode.negativeAmount;

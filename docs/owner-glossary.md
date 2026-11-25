@@ -22,7 +22,7 @@ One table, ordered by state:
 - **Waiting on step 4**: his word is known. The rename is assigned to handoff step 4 and was not done in step 3.
 - **Waiting** on a page review or on the owner: still shown, and his word for it is not recorded or the screen that shows it is to be redesigned with him. Each is agreed on that page's sheet (plan, section 5).
 
-The counts include five lines of guide text in `inventory/presentation/inventory_copy.dart` (`inventoryGuideSteps`, `traderGuideSteps`) that no screen has used since the guides were removed on 2026-10-05. They hold «الحيازة», «الأمانة», «بانتظار الاعتراف» and «المتاح للبيع», and the guard reads them like any other line.
+The counts in the table were taken on 2026-11-18. On 2026-11-24 the owner's review of «الجرد الفوري» removed everything under its table ([ADR 0052](adr/0052-instant-inventory-page-2026-11-24.md)), and the unused guide text in `inventory_copy.dart` went with it. No waiting term is on «الجرد الفوري» any more. Each one still has lines on «الحسابات» and the forms it opens (`trader_screen.dart`, `inventory_forms.dart`, `inventory_copy.dart`), in the debts screens, or in the sale sheet, so none moved to the banned list; section 1.2 lists where each stands.
 
 | Rejected term | Where the app shows it today | The owner's word | Source | State |
 | --- | --- | --- | --- | --- |
@@ -51,6 +51,23 @@ The counts include five lines of guide text in `inventory/presentation/inventory
 | «مؤرشفة», «أرشفة المرمة» (repairs) | 10 lines in `repairs/presentation/repair_copy.dart` and `repair_screen.dart`: the stage «أرشفة المرمة», the button «أرشفة السجل», the filter «المؤرشفة» | Proposed, not confirmed: «مسح» with a confirmation, as in the old app. The requirement is «إظهار Dialog عند الاستلام أو المسح». | FB-019; handoff, question 5 | Waiting on the owner. Not in the guard: customers, debts and payment methods also archive, so the word cannot be banned; only a rule limited to the repairs folder could. |
 | «إضافة صف» (FB-004) | Not in the source and not on the emulator. On 2026-11-18 (step 4) «صنف جديد», «إضافة مخزون» and the «الكتالوج» block of «الجرد الفوري» were opened and read. He saw it after pressing «إضافة صنف» on the opening form, which is removed. The only «صف» in those flows is the list line «المعروض 1 منتجات. لا يوجد مؤشر لصف أقدم.» under the catalog and in «إضافة مخزون» (the source also has «توجد صفوف أقدم…» there and on the trader screen). | Not established. | Plan 2.3; handoff step 4 | Open. Nothing changed and nothing banned, because what he rejected there is not established. Section 2, question 12. |
 
+### 1.2 Where the waiting terms stand after 2026-11-24
+
+| Term | Lines left in `app/lib` | Where | Waits on |
+| --- | --- | --- | --- |
+| «حيازة» | 2 | «ما زال في الحيازة» on «الحسابات» and its PDF | «الحسابات» page review |
+| «أمانة» | 16 in inventory, 7 in debts | Stock-class labels and notes of the trader forms («أمانة تاجر», «ملك تاجر — أمانة»), the trader PDF, the debt review lines | «الحسابات» and «النوتة» page reviews |
+| «كشف أمانة» | 4 | The statement button, PDF title and messages on «الحسابات» | «الحسابات» page review |
+| «اعتراف» | 9 | «استلام ذهب» (its «الاعتراف» choice), «اعتراف جزئي أو كامل», the trader activity label | «الحسابات» page review |
+| «متاح للبيع» | 5 | Stock-class label and review notes of the trader forms | «الحسابات» page review |
+| «دفعة» | 2 | The lot field of the manual-link and gold-settlement forms | «الحسابات» page review |
+| «عملة» | 2 | «نوع العملة» in «استلام ذهب», a lot label in the trader forms | «الحسابات» page review |
+| «اسمي» | 7 | «فئة السبيكة الاسمية» in «استلام ذهب»; «الأوزان الاسمية» in the sale and purchase sheet | «الحسابات» page review; the «الدفتر اليومي» sheet |
+
+«استلام ذهب» and «شراء مقابل ذهب» moved from «الجرد الفوري» to «الحسابات» on 2026-11-24 with their wording unchanged, which is why those lines are still here.
+
+The new page uses these words, all from the old app or the requirements: «إضافة أو تعديل وزنة», «إضافة أو حذف صنف», «إضافة أو تعديل نقدية», «اختيار العملية», «اختيار النوع», «اسم الصنف», «الوزن», «الكمية», «تنبيهات», «لم تتم إضافتها للمخزون». From his answers of 2026-11-25 ([ADR 0053](adr/0053-owner-answers-2026-11-25.md)): the alert line «وزنة <التاجر> لم تضاف إلى المخزون», the button «إضافة إلى المخزون» on the trader's account, and the card «الوزنة الأصلية 21»; «الوزن (اختياري)» is gone because a coin item's weight is required. The form behind «إضافة إلى المخزون» ([ADR 0054](adr/0054-trader-weight-by-item.md)) uses «اختيار النوع», «الوزن» and «الكمية» from his weight form; «وزنة <التاجر>», «صنف آخر», «يتبقى من الوزنة» and «يُسجَّل لحساب <التاجر>» are the developer's words and wait for his review of «الحسابات». Chosen by the developer and listed for the owner in [the questions of 2026-11-24](operations/owner-questions-2026-11-24.ar.md): «أصناف» as a type beside «سبائك» and «جنيهات», «اختيار الصنف», «الوزن (اختياري)», «لا توجد تنبيهات.».
+
 ### 1.1 Chosen for him and not yet confirmed
 
 These words replaced a rejected term. They are the developer's choices of 2026-11-18, not the owner's words (handoff, question 7, and question 4).
@@ -58,7 +75,7 @@ These words replaced a rejected term. They are the developer's choices of 2026-1
 | Word shown | Where | Chosen by | To confirm |
 | --- | --- | --- | --- |
 | «أصناف» | Headings and choice lists where «مشغولات» stood: the «الفئة» list, the inventory filter, the sold and bought weight sheets, the ledger stock groups, the weekly report | Developer, 2026-11-18, after «الأصناف حسب العيار» on the inventory page | His word for jewelry as a group. |
-| «وزن الأصناف», «اجمالي الوزنة 21» | Two figures on «الجرد الفوري» | Developer, 2026-11-18; the second is the old app's label | His wording for both. |
+| «اجمالي الوزنة 21» | A card on «الجرد الفوري» | Developer, 2026-11-18; the old app's label | His wording. «وزن الأصناف» was on a figure strip that no screen showed; it was removed on 2026-11-24. |
 | «عيار 21» for a row with no item name | Stock effect lines, the unnamed day count, trader totals | Developer, 2026-11-18; the old app's «عيار 18» and «عيار 21» figures mean jewelry | That a bare karat reads as jewelry to him. |
 | «التقارير» as its own tab beside «التحليلات» | Bottom bar and «المزيد» | Earlier design | Proposal: reports move inside «الدفاتر» and «التحليلات» keeps the charts (FB-020, FB-024). |
 | «لم يفتح صاحب المحل الدفتر بعد.» | Staff, before the owner has opened the shop | [ADR 0049](adr/0049-ledger-opens-without-opening-form.md) | Shown to him with the first build. |

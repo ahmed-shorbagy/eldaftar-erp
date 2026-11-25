@@ -20,6 +20,7 @@ import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 import '../domain/closing_count_observation.dart';
 import '../domain/closing_item_grid.dart';
+import '../domain/jewelry_items.dart';
 import '../../inventory/application/inventory_gateway.dart';
 import 'closing_item_grid_view.dart';
 import 'ledger_form_fields.dart';
@@ -59,6 +60,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   final _extraNames = <({String name, String category, int karat})>[];
   bool _showWeights = false;
   List<CatalogProduct> _products = const [];
+  ItemNameStates _itemStates = const {};
   bool get _namedCounts => widget.gateway is ClosingObservationGateway;
   Map<String, Object?>? _review;
   Map<String, Object?>? _discrepancy;
@@ -222,6 +224,15 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   Future<void> _loadNames() async {
     final gateway = widget.gateway;
     if (gateway is! InventoryGateway) return;
+    unawaited(
+      readItemNameStates(gateway, widget.userId).then((states) {
+        if (!mounted || states.isEmpty) return;
+        setState(() {
+          _itemStates = states;
+          _rebuildGrid();
+        });
+      }),
+    );
     try {
       final page = await (gateway as InventoryGateway).products(
         callerUserId: widget.userId,
@@ -382,6 +393,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
           ),
         ..._extraNames,
       ],
+      states: _itemStates,
     );
     for (final row in _grid.rows) {
       for (final karat in row.karats) {

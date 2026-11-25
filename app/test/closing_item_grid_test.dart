@@ -45,6 +45,28 @@ void main() {
     ]);
   });
 
+  // Owner answer of 2026-11-25: «لما يتحذف هيتشال من تقفيل اليومية … لو صنف
+  // زاد أو نقص هيتشال من كل حتة».
+  test('a deleted item leaves the count and an added one is listed', () {
+    final grid = ClosingItemGrid.build(
+      bookStock: [bucket('worked_jewelry', 18)],
+      shopNames: const [
+        (name: 'دبلة خاصة', category: 'worked_jewelry', karat: 18),
+        (name: 'طقم قديم', category: 'worked_jewelry', karat: 18),
+      ],
+      states: const {'خواتم': false, 'طقم قديم': false, 'أقفال': true},
+    );
+    final names = grid.rows.map((row) => row.name).toList();
+    expect(names, isNot(contains('خواتم')));
+    expect(names, isNot(contains('طقم قديم')));
+    expect(names, [
+      for (final name in ClosingItemGrid.builtInJewelry)
+        if (name != 'خواتم') name,
+      'أقفال',
+      'دبلة خاصة',
+    ]);
+  });
+
   test('coin and bullion rows appear only for those buckets', () {
     final jewelry = ClosingItemGrid.build(
       bookStock: [bucket('worked_jewelry', 18)],

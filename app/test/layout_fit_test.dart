@@ -178,7 +178,6 @@ void main() {
                   expanded: false,
                   onExpanded: (_) {},
                   onOrder: () {},
-                  onCell: (_, _) {},
                 ),
               ),
             ),
@@ -200,14 +199,9 @@ void main() {
           cell.right,
           greaterThanOrEqualTo(table.left + table.width * 0.5),
         );
-        // An empty scrap cell reads 0.00, not a blank band.
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('inventory-grid-scrap')),
-            matching: find.text('0.00'),
-          ),
-          findsNWidgets(2),
-        );
+        // Owner feedback 2026-11-24: the table holds items only; scrap has
+        // its cards.
+        expect(find.byKey(const Key('inventory-grid-scrap')), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }

@@ -175,7 +175,7 @@ void main() {
         ),
       ),
     );
-    await tester.enterText(find.byKey(const Key('transfer-amount')), '101');
+    await tester.enterText(find.byKey(const Key('transfer-amount')), '0');
     await tester.tap(find.byKey(const Key('transfer-review')));
     await tester.pump();
     expect(find.textContaining('راجع الوسيلتين'), findsOneWidget);
@@ -190,6 +190,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(gateway.amount, '2500');
     expect(gateway.pendingSavedBeforePost, isTrue);
+  });
+
+  // Owner feedback of 2026-11-24 (ADR 0051): a transfer of more than the
+  // method holds is not refused; the method goes below zero.
+  testWidgets('a transfer beyond the balance is reviewed below zero', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        theme: AppTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: CashTransferScreen(
+            gateway: gateway,
+            statusGateway: gateway,
+            userId: 'owner-a',
+            shopId: 'shop-a',
+            cash: const [
+              LedgerCashLine(
+                method: 'cash',
+                labelAr: 'نقدي',
+                piastres: '-5000',
+                pounds: '-50.00',
+              ),
+              LedgerCashLine(
+                method: 'instant_transfer',
+                labelAr: 'انستا',
+                piastres: '2000',
+                pounds: '20.00',
+              ),
+              LedgerCashLine(
+                method: 'wallet',
+                labelAr: 'محفظة',
+                piastres: '0',
+                pounds: '0.00',
+              ),
+              LedgerCashLine(
+                method: 'card',
+                labelAr: 'فيزا',
+                piastres: '0',
+                pounds: '0.00',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('الرصيد المتاح: −50'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('transfer-amount')), '101');
+    await tester.tap(find.byKey(const Key('transfer-review')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('راجع الوسيلتين'), findsNothing);
+    expect(find.textContaining('−151'), findsOneWidget);
+    expect(find.textContaining('121'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('transfer-confirm')));
+    await tester.pumpAndSettle();
+    expect(gateway.amount, '10100');
   });
 
   for (final width in [320.0, 1440.0]) {

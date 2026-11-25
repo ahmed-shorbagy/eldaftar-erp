@@ -83,21 +83,43 @@ class _GridInventory extends QuietInventory {
     required String callerUserId,
     String? category,
     int? karat,
-  }) async => InventoryTotals([
-    InventoryBucket(
-      category: 'worked_jewelry',
-      karat: 21,
-      quantities: _q(54730, 14),
-    ),
-    InventoryBucket(
-      category: 'worked_jewelry',
-      karat: 18,
-      quantities: _q(4250, 3),
-    ),
-    InventoryBucket(category: 'scrap', karat: 21, quantities: _q(100000, null)),
-    InventoryBucket(category: 'bullion', karat: 24, quantities: _q(8000, 1)),
-    InventoryBucket(category: 'coin', karat: 21, quantities: _q(16000, 2)),
-  ]);
+  }) async => InventoryTotals(
+    [
+      InventoryBucket(
+        category: 'worked_jewelry',
+        karat: 21,
+        quantities: _q(54730, 14),
+      ),
+      InventoryBucket(
+        category: 'worked_jewelry',
+        karat: 18,
+        quantities: _q(4250, 3),
+      ),
+      InventoryBucket(
+        category: 'scrap',
+        karat: 21,
+        quantities: _q(100000, null),
+      ),
+      InventoryBucket(category: 'bullion', karat: 24, quantities: _q(8000, 1)),
+      InventoryBucket(category: 'coin', karat: 21, quantities: _q(16000, 2)),
+    ],
+    denominationRows: [
+      InventoryDenominationRow(
+        denominationId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        label: 'سبيكة 5 جرام',
+        nominalMilligrams: BigInt.from(5000),
+        milligrams: BigInt.from(10000),
+        count: BigInt.two,
+      ),
+      InventoryDenominationRow(
+        denominationId: null,
+        label: 'سبيكة بلا فئة',
+        nominalMilligrams: BigInt.zero,
+        milligrams: BigInt.from(3000),
+        count: BigInt.one,
+      ),
+    ],
+  );
 
   @override
   Future<LotPage> lots({
@@ -149,14 +171,32 @@ Future<_GridInventory> _pump(
   return inventory;
 }
 
+/// Jumps the card carousel to the page that holds [id] (four cards a page at
+/// desktop width); page snapping makes small test drags spring back.
+Future<void> _revealFigure(WidgetTester tester, String id) async {
+  final position = tester
+      .state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(const Key('inventory-figures-page')),
+          matching: find.byType(Scrollable),
+        ),
+      )
+      .position;
+  final page = inventoryDefaultFigureOrder.indexOf(id) ~/ 4;
+  position.jumpTo(
+    (page * position.viewportDimension).clamp(0, position.maxScrollExtent),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('domain', () {
     test('codec reads the contract and orders built-in items first', () {
       final grid = parseInventoryItemGrid(_contract);
-      expect(grid.rows.map((row) => row.itemName).take(12).toList(), [
-        'جنيهات',
+      // Owner feedback 2026-11-24: coins left the table for their own cards.
+      expect(grid.rows.map((row) => row.itemName).take(11).toList(), [
         'محابس',
         'توينز',
         'غوايش',
@@ -237,31 +277,6 @@ void main() {
         18,
         21,
       ]);
-    });
-    test('insights add buckets and mark unknown counts', () {
-      final insights = inventoryInsights(
-        [
-          InventoryInsightBucket(
-            category: 'worked_jewelry',
-            availableMilligrams: BigInt.from(1000),
-            availableCount: BigInt.one,
-          ),
-          InventoryInsightBucket(
-            category: 'worked_jewelry',
-            availableMilligrams: BigInt.from(500),
-          ),
-          InventoryInsightBucket(
-            category: 'coin',
-            availableMilligrams: BigInt.from(8000),
-            availableCount: BigInt.two,
-          ),
-        ],
-        {'cash': BigInt.from(150), 'card': BigInt.from(50)},
-      );
-      expect(insights.workedMilligrams, BigInt.from(1500));
-      expect(insights.workedCountKnown, isFalse);
-      expect(insights.coinCount, BigInt.two);
-      expect(insights.cashPiastres, BigInt.from(200));
     });
   });
 
@@ -367,16 +382,18 @@ void main() {
       find.descendant(of: unknown, matching: find.text('—')),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('inventory-grid-scrap')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('inventory-grid-scrap')),
-        matching: find.text('100.00'),
-      ),
-      findsOneWidget,
-    );
-    final total = find.byKey(const Key('inventory-grid-total'));
-    expect(find.descendant(of: total, matching: find.text('14')), findsWidgets);
+    // Owner feedback 2026-11-24: the table holds items only. Coins and scrap
+    // have their cards, and the total row is gone.
+    final table = find.byKey(const Key('inventory-grid'));
+    expect(find.byKey(const Key('inventory-grid-scrap')), findsNothing);
+    expect(find.byKey(const Key('inventory-grid-total')), findsNothing);
+    expect(find.byKey(const Key('inventory-grid-row-جنيهات')), findsNothing);
+    for (final gone in ['كسر', 'الإجمالي', 'جنيهات']) {
+      expect(
+        find.descendant(of: table, matching: find.text(gone)),
+        findsNothing,
+      );
+    }
     expect(find.text('رصيد افتتاحي (بدون صنف)'), findsOneWidget);
     expect(
       find.descendant(
@@ -387,69 +404,103 @@ void main() {
     );
   });
 
-  testWidgets('tapping a cell filters the lots to that item and karat', (
-    tester,
-  ) async {
-    final inventory = await _pump(tester);
-    inventory.lotQueries.clear();
-    final cell = find.byKey(const Key('inventory-grid-cell-خواتم-21'));
-    await tester.ensureVisible(cell);
-    await tester.pumpAndSettle();
-    await tester.tap(cell);
-    await tester.pumpAndSettle();
-    expect(inventory.lotQueries.last, (
-      category: 'worked_jewelry',
-      karat: 21,
-      query: 'خواتم',
-    ));
-  });
-
   test('figure values follow the old-app carousel order', () {
-    final figures = inventoryFigures([
-      (
-        category: 'worked_jewelry',
-        karat: 21,
-        milligrams: BigInt.from(54730),
-        count: BigInt.from(14),
-      ),
-      (
-        category: 'worked_jewelry',
-        karat: 18,
-        milligrams: BigInt.from(4250),
-        count: BigInt.from(3),
-      ),
-      (
-        category: 'scrap',
-        karat: 21,
-        milligrams: BigInt.from(100000),
-        count: null,
-      ),
-      (
-        category: 'bullion',
-        karat: 24,
-        milligrams: BigInt.from(8000),
-        count: BigInt.one,
-      ),
-      (
-        category: 'coin',
-        karat: 21,
-        milligrams: BigInt.from(16000),
-        count: BigInt.two,
-      ),
-    ], const {});
+    final figures = inventoryFigures(
+      [
+        (
+          category: 'worked_jewelry',
+          karat: 21,
+          milligrams: BigInt.from(54730),
+          count: BigInt.from(14),
+        ),
+        (
+          category: 'worked_jewelry',
+          karat: 18,
+          milligrams: BigInt.from(4250),
+          count: BigInt.from(3),
+        ),
+        (
+          category: 'scrap',
+          karat: 21,
+          milligrams: BigInt.from(100000),
+          count: null,
+        ),
+        (
+          category: 'bullion',
+          karat: 24,
+          milligrams: BigInt.from(8000),
+          count: BigInt.one,
+        ),
+        (
+          category: 'coin',
+          karat: 21,
+          milligrams: BigInt.from(16000),
+          count: BigInt.two,
+        ),
+      ],
+      const {},
+      traderWeights: [(karat: 18, milligrams: BigInt.from(7000))],
+    );
+    // Owner feedback 2026-11-24: 22 and 14 always show, coins have cards,
+    // scrap has 22, 14 and 24, «وزنة التجار» follows «اجمالي الوزنة 21», and
+    // the cash-to-weight card is gone. Owner answers 2026-11-25: «(مع الكسر)»
+    // is gone and «الوزنة الأصلية» follows «وزنة التجار».
     expect(figures.map((figure) => figure.id).toList(), [
       'karat_18',
       'karat_21',
+      'karat_22',
+      'karat_14',
       'bullion_count',
       'bullion_weight',
+      'coin_count',
+      'coin_weight',
       'cash',
       'scrap_18',
       'scrap_21',
+      'scrap_22',
+      'scrap_14',
+      'scrap_24',
       'scrap_as_21',
       'weight_21',
-      'weight_21_with_scrap',
-      'weight_21_with_cash',
+      'trader_weight',
+      'original_weight',
     ]);
+    expect(figures.map((figure) => figure.id), inventoryDefaultFigureOrder);
+    expect(
+      figures.firstWhere((f) => f.id == 'karat_22').milligrams,
+      BigInt.zero,
+    );
+    expect(figures.firstWhere((f) => f.id == 'scrap_24').label, 'الكسر 24');
+    expect(figures.firstWhere((f) => f.id == 'coin_count').count, BigInt.two);
+    expect(
+      figures.firstWhere((f) => f.id == 'coin_weight').milligrams,
+      BigInt.from(16000),
+    );
+    expect(
+      [
+        for (final figure in figures)
+          if (figure.detail) figure.id,
+      ],
+      ['bullion_count', 'bullion_weight', 'coin_count', 'coin_weight', 'cash'],
+    );
+    expect(
+      [
+        for (final figure in figures)
+          if (figure.convertible) figure.id,
+      ],
+      ['scrap_as_21', 'weight_21', 'trader_weight', 'original_weight'],
+    );
+    // «التحييف»: 7.00 g of 18 is 6.00 g as 21 and 5.25 g as 24; 100 g of 21
+    // scrap is 116.67 g as 18.
+    final trader = figures.firstWhere((f) => f.id == 'trader_weight');
+    expect(trader.label, 'وزنة التجار 21');
+    expect(trader.milligrams, BigInt.from(6000));
+    expect(inventoryFigureMilligrams(trader, 24), BigInt.from(5250));
+    expect(inventoryFigureLabel(trader, 24), 'وزنة التجار 24');
+    final scrapTotal = figures.firstWhere((f) => f.id == 'scrap_as_21');
+    expect(inventoryFigureMilligrams(scrapTotal, 21), BigInt.from(100000));
+    expect(inventoryFigureMilligrams(scrapTotal, 18), BigInt.from(116670));
+    expect(inventoryFigureLabel(scrapTotal, 18), 'اجمالي الكسر 18');
     expect(
       figures.firstWhere((f) => f.id == 'karat_18').milligrams,
       BigInt.from(4250),
@@ -472,30 +523,126 @@ void main() {
       figures.firstWhere((f) => f.id == 'scrap_21').milligrams,
       BigInt.from(100000),
     );
-    expect(figures.last.cashCalculator, isTrue);
-    expect(figures.last.awaitingPrice, isTrue);
-    // Jewelry and bullion only, Σ(mg × karat) ÷ 21 rounded half-up to
-    // centigrams: (4250×18 + 54730×21 + 8000×24) ÷ 21 = 67.5157 g → 67.520.
-    final without = figures.firstWhere((f) => f.id == 'weight_21');
-    expect(without.label, 'اجمالي الوزنة 21');
-    expect(without.milligrams, BigInt.from(67520));
-    final withScrap = figures.firstWhere((f) => f.id == 'weight_21_with_scrap');
-    expect(withScrap.milligrams, without.milligrams + BigInt.from(100000));
-    final priced = inventoryFigures(
-      [
-        (
-          category: 'worked_jewelry',
-          karat: 21,
-          milligrams: BigInt.from(10000),
-          count: BigInt.one,
-        ),
-      ],
-      {'cash': BigInt.from(500000)},
-      cashPricePiastresPerGram: BigInt.from(250000),
-    ).last;
-    // 10 g + 5,000 EGP ÷ 2,500 EGP/g = 12.000 g.
-    expect(priced.awaitingPrice, isFalse);
-    expect(priced.milligrams, BigInt.from(12000));
+    // Everything in the shop (owner answer of 2026-11-25: «الكسر والمشغولات
+    // والسبايك والجنيهات كله على بعضه»), Σ(mg × karat) ÷ 21 rounded half-up
+    // to centigrams: (4250×18 + 54730×21 + 8000×24 + 16000×21 + 100000×21)
+    // ÷ 21 = 183.5157 g → 183.520.
+    final total = figures.firstWhere((f) => f.id == 'weight_21');
+    expect(total.label, 'اجمالي الوزنة 21');
+    expect(total.milligrams, BigInt.from(183520));
+    // «الوزنة الأصلية»: the same without the traders' weight, 7.00 g of 18
+    // (6.00 g as 21): 177.5157 g → 177.520.
+    final original = figures.firstWhere((f) => f.id == 'original_weight');
+    expect(original.label, 'الوزنة الأصلية 21');
+    expect(original.milligrams, BigInt.from(177520));
+    expect(inventoryFigureLabel(original, 18), 'الوزنة الأصلية 18');
+    // 177.5157 g as 21 is 207.1016 g as 18.
+    expect(inventoryFigureMilligrams(original, 18), BigInt.from(207100));
+    expect(figures.any((f) => f.id == 'weight_21_with_scrap'), isFalse);
+    expect(figures.any((f) => f.label.contains('مع الكسر')), isFalse);
+    expect(figures.any((f) => f.id == 'weight_21_with_cash'), isFalse);
+  });
+
+  test('a saved card order keeps known cards and appends the rest', () {
+    expect(parseInventoryFigureOrder(null), inventoryDefaultFigureOrder);
+    final saved = parseInventoryFigureOrder([
+      'cash',
+      'weight_21_with_cash',
+      'cash',
+      'karat_21',
+    ]);
+    expect(saved.take(3), ['cash', 'karat_21', 'karat_18']);
+    expect(saved.toSet(), inventoryDefaultFigureOrder.toSet());
+    expect(saved.length, inventoryDefaultFigureOrder.length);
+  });
+
+  testWidgets('a total card converts to the chosen karat («التحييف»)', (
+    tester,
+  ) async {
+    await _pump(tester, width: 1280);
+    final card = find.byKey(const Key('inventory-figure-scrap_as_21'));
+    await _revealFigure(tester, 'scrap_as_21');
+    expect(
+      find.descendant(of: card, matching: find.text('اجمالي الكسر 21')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('100.00')),
+      findsOneWidget,
+    );
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.text('التحييف إلى عيار'), findsOneWidget);
+    for (final karat in [14, 18, 21, 22, 24]) {
+      expect(find.byKey(Key('inventory-convert-$karat')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const Key('inventory-convert-18')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: card, matching: find.text('اجمالي الكسر 18')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('116.67')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('bullion, coin and cash cards open their details', (
+    tester,
+  ) async {
+    await _pump(tester, width: 1280);
+    Future<void> open(String id) async {
+      final card = find.byKey(Key('inventory-figure-$id'));
+      await _revealFigure(tester, id);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+    }
+
+    await open('bullion_count');
+    expect(find.text('سبيكة 5 جرام'), findsOneWidget);
+    expect(find.text('2 قطعة'), findsOneWidget);
+    expect(find.text('سبائك بدون صنف'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detail-close')));
+    await tester.pumpAndSettle();
+
+    await open('bullion_weight');
+    expect(find.text('10.00 جرام'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detail-close')));
+    await tester.pumpAndSettle();
+
+    await open('coin_count');
+    expect(find.text('لا توجد جنيهات.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detail-close')));
+    await tester.pumpAndSettle();
+
+    await open('cash');
+    expect(find.text('وسائل الدفع'), findsOneWidget);
+  });
+
+  testWidgets('«ترتيب الكروت» saves the new order on the device', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('inventory-figures-order')));
+    await tester.pumpAndSettle();
+    expect(find.text('ترتيب الكروت'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('inventory-figure-up-karat_21')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('inventory-figure-order-save')));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('inventory_figure_order_$shopId')!.take(2), [
+      'karat_21',
+      'karat_18',
+    ]);
+    final first = tester.getCenter(
+      find.byKey(const Key('inventory-figure-karat_21')),
+    );
+    final second = tester.getCenter(
+      find.byKey(const Key('inventory-figure-karat_18')),
+    );
+    expect(first.dx, greaterThan(second.dx));
   });
 
   testWidgets('figure carousel shows the first tiles and cash calculator', (
@@ -509,6 +656,7 @@ void main() {
     );
     expect(tile('karat_18', '4.25'), findsOneWidget);
     expect(tile('karat_21', '54.73'), findsOneWidget);
+    await _revealFigure(tester, 'bullion_count');
     expect(tile('bullion_count', '1'), findsOneWidget);
     expect(tile('bullion_weight', '8.00'), findsOneWidget);
   });
@@ -542,7 +690,6 @@ void main() {
                       milligrams: BigInt.from(4250),
                     ),
                   ],
-                  onCashPrice: (_) {},
                 ),
               ),
             ),
@@ -558,50 +705,6 @@ void main() {
       expect(slot.height, lessThanOrEqualTo(scale == 1 ? 100 : 184));
     });
   }
-
-  // Regression (2026-11-11 device pass): the price field groups digits as
-  // «2,500», and the dialog parsed the grouped text, so every price of 1,000
-  // or more was rejected as invalid.
-  testWidgets('the cash calculator accepts a grouped gram price', (
-    tester,
-  ) async {
-    BigInt? priced;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: InventoryFigureCarousel(
-              figures: [
-                InventoryFigure(
-                  id: 'weight_21_with_cash',
-                  label: 'اجمالي الوزنة 21 مع النقدية',
-                  milligrams: BigInt.from(10000),
-                  cashCalculator: true,
-                  awaitingPrice: true,
-                ),
-              ],
-              onCashPrice: (value) => priced = value,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(
-      find.byKey(const Key('inventory-figure-weight_21_with_cash')),
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('inventory-cash-price')),
-      '2500',
-    );
-    await tester.pump();
-    expect(find.text('2,500'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('inventory-cash-price-calc')));
-    await tester.pumpAndSettle();
-    expect(find.text('أدخل سعرًا صحيحًا أكبر من صفر.'), findsNothing);
-    expect(priced, BigInt.from(250000));
-  });
 
   // Regression (2026-11-11 device pass): the list was reversed, so in RTL
   // the first figure («عيار 18», ADR 0044 C-D5) sat on the far left.
@@ -654,7 +757,8 @@ void main() {
     await _pump(tester, gateway: _GridInventory(fail: true));
     expect(find.text('تعذر تحميل جدول الأصناف. أعد المحاولة.'), findsOneWidget);
     expect(find.byKey(const Key('inventory-grid-retry')), findsOneWidget);
-    expect(find.byKey(const Key('inventory-search')), findsOneWidget);
+    // The rest of the page stays: the three buttons above the table.
+    expect(find.byKey(const Key('inventory-quick-actions')), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

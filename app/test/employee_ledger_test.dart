@@ -134,8 +134,12 @@ void main() {
     expect(partner.openDay || partner.closeDay || partner.dailyNotes, isFalse);
     expect(partner.hidesShopBalances, isFalse);
 
-    // Even with every grant, an employee gets nothing that needs balances.
-    expect(fullEmployee.expense, isTrue);
+    // Owner answer of 2026-11-25: an employee has sale and purchase only,
+    // whatever grants his account carries.
+    expect(fullEmployee.sale && fullEmployee.purchase, isTrue);
+    expect(fullEmployee.expense, isFalse);
+    expect(fullEmployee.sendInvoice, isFalse);
+    expect(fullEmployee.archive, isFalse);
     expect(fullEmployee.cashTransfer, isFalse);
     expect(fullEmployee.scrapToStock, isFalse);
     expect(fullEmployee.hidesShopBalances, isTrue);

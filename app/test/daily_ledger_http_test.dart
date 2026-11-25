@@ -104,6 +104,8 @@ HttpOpeningGateway gateway(
 
 void expectHeaders(http.Request request) {
   expect(request.headers['apikey'], 'publishable-key');
+  // Every request declares that this build reads a balance below zero.
+  expect(request.headers['X-Eldafttar-Signed-Balances'], '1');
   expect(request.headers['authorization'], 'Bearer access-token');
   expect(request.headers['content-type'], contains('application/json'));
   expect(request.headers['accept'], 'application/json');

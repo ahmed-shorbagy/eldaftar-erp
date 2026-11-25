@@ -235,36 +235,16 @@ void main() {
               store: MemoryLocker(),
             ),
           );
-          // The 2026-11-09 item table and figures now open the page.
-          await tester.scrollUntilVisible(
-            find.byKey(const Key('inventory-new-item')),
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
+          // Since the owner's review of 2026-11-24 the page is the cards, the
+          // three buttons, the item table and «تنبيهات»; the lot filters and
+          // «صنف جديد» are gone.
           await tester.pumpAndSettle();
-          expect(find.byKey(const Key('inventory-new-item')), findsOneWidget);
           expect(
-            find.text(
-              'تعذر تحميل بعض خيارات الكتالوج. حدّث الاتصال قبل اختيار هوية جديدة.',
-            ),
-            findsNothing,
+            find.byKey(const Key('inventory-quick-actions')),
+            findsOneWidget,
           );
-          await tester.scrollUntilVisible(
-            find.byKey(const Key('inventory-karat-all-0')),
-            -100,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.pumpAndSettle();
-          final wrap = tester.widget<Wrap>(
-            find.byKey(const Key('inventory-karat-all-0')),
-          );
-          expect(
-            [
-              for (final child in wrap.children)
-                ((child as ChoiceChip).label as Text).data,
-            ],
-            ['الكل', '18', '21', '24', '22', '14'],
-          );
+          expect(find.byKey(const Key('inventory-new-item')), findsNothing);
+          expect(find.byKey(const Key('inventory-karat-all-0')), findsNothing);
           await _save(tester, _label('inventory-top', dark, size, scale));
 
           final messages = MessageFake();

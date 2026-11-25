@@ -185,35 +185,31 @@ final _waiting = <_Waiting>[
   _Waiting(
     'حيازة',
     _word('حيازة'),
-    'the «الجرد الفوري» and «الحسابات» page reviews (banned in repairs since '
-        'handoff step 4)',
+    'the «الحسابات» page review (banned in repairs since handoff step 4; '
+        'gone from «الجرد الفوري» since 2026-11-24)',
   ),
   _Waiting(
     'أمانة',
     _word('أمانة|أمانات'),
-    'the «الجرد الفوري», «الحسابات» and «النوتة» page reviews',
+    'the «الحسابات» and «النوتة» page reviews',
   ),
   _Waiting(
     'كشف أمانة',
     RegExp('كشف (?:ال)?أمانة'),
     'the «الحسابات» page review',
   ),
-  _Waiting(
-    'بانتظار الاعتراف',
-    _word('اعتراف'),
-    'the «الجرد الفوري» page review',
-  ),
-  _Waiting('متاح للبيع', 'متاح للبيع', 'the «الجرد الفوري» page review'),
-  _Waiting('دفعات', _word('دفعة|دفعات'), 'the «الجرد الفوري» page review'),
+  _Waiting('بانتظار الاعتراف', _word('اعتراف'), 'the «الحسابات» page review'),
+  _Waiting('متاح للبيع', 'متاح للبيع', 'the «الحسابات» page review'),
+  _Waiting('دفعات', _word('دفعة|دفعات'), 'the «الحسابات» page review'),
   _Waiting(
     'عملات',
     _word('عملة|عملات'),
-    'the «الجرد الفوري» page review, for the coin catalog lines',
+    'the «الحسابات» page review, for «استلام ذهب»',
   ),
   _Waiting(
     'فئة سبيكة اسمية',
     _word('اسمي|اسمية'),
-    'the «الجرد الفوري» page review',
+    'the «الحسابات» page review and the sale sheet',
   ),
   _Waiting(
     'توقيت',

@@ -58,14 +58,17 @@ InventoryItemGrid parseInventoryItemGrid(Object? raw) {
   final cellsByItem = <String, Map<int, InventoryGridCell>>{};
   for (final item in json['rows'] as List) {
     final row = _map(item);
+    // The server also sends coins as one «جنيهات» row. The table holds items
+    // only since 2026-11-24; coins have their cards.
+    if (row['category'] == 'coin') continue;
     final name = _text(row['item_name']);
     final karat = _karat(row['karat']);
     final cell = InventoryGridCell(
-      count: _positive(row['count']),
+      count: _signed(row['count']),
       countKnown: row['count_known'] is bool
           ? row['count_known'] as bool
           : throw const FormatException('inventory_item_grid'),
-      milligrams: _positive(row['milligrams']),
+      milligrams: _signed(row['milligrams']),
     );
     cellsByItem.putIfAbsent(name, () => <int, InventoryGridCell>{})[karat] =
         cell;
@@ -77,7 +80,7 @@ InventoryItemGrid parseInventoryItemGrid(Object? raw) {
   final scrap = <int, BigInt>{};
   for (final item in json['scrap'] as List) {
     final row = _map(item);
-    scrap[_karat(row['karat'])] = _positive(row['milligrams']);
+    scrap[_karat(row['karat'])] = _signed(row['milligrams']);
   }
   return InventoryItemGrid(
     rows: rows,
@@ -93,6 +96,7 @@ InventoryTotals parseInventoryTotals(Object? raw) {
   }
   final denominationRaw = json['denomination_rows'];
   final coinRaw = json['coin_rows'];
+  final receivedRaw = json['trader_received'];
   return InventoryTotals(
     [
       for (final item in json['buckets'] as List)
@@ -100,7 +104,7 @@ InventoryTotals parseInventoryTotals(Object? raw) {
           category: _text(_map(item)['category']),
           karat: _karat(_map(item)['karat']),
           quantities: QuantityTriple(
-            availableMilligrams: _positive(_map(item)['available_milligrams']),
+            availableMilligrams: _signed(_map(item)['available_milligrams']),
             pendingMilligrams: _positive(_map(item)['pending_milligrams']),
             heldMilligrams: _positive(_map(item)['held_milligrams']),
             availableCount: _nullableCount(_map(item)['available_count']),
@@ -110,6 +114,15 @@ InventoryTotals parseInventoryTotals(Object? raw) {
         ),
     ],
     originalHeldMilligrams: _positive(json['original_held_milligrams']),
+    traderReceived: receivedRaw is List
+        ? [
+            for (final item in receivedRaw)
+              (
+                karat: _karat(_map(item)['karat']),
+                milligrams: _positive(_map(item)['milligrams']),
+              ),
+          ]
+        : null,
     denominationRows: denominationRaw is List
         ? [
             for (final item in denominationRaw)
@@ -117,8 +130,8 @@ InventoryTotals parseInventoryTotals(Object? raw) {
                 denominationId: _optionalUuid(_map(item)['denomination_id']),
                 label: _text(_map(item)['label']),
                 nominalMilligrams: _positive(_map(item)['nominal_milligrams']),
-                milligrams: _positive(_map(item)['milligrams']),
-                count: _positive(_map(item)['count']),
+                milligrams: _signed(_map(item)['milligrams']),
+                count: _signed(_map(item)['count']),
               ),
           ]
         : const [],
@@ -133,8 +146,8 @@ InventoryTotals parseInventoryTotals(Object? raw) {
                         _map(item)['nominal_milligrams'] == 'null'
                     ? null
                     : _positive(_map(item)['nominal_milligrams']),
-                milligrams: _positive(_map(item)['milligrams']),
-                count: _positive(_map(item)['count']),
+                milligrams: _signed(_map(item)['milligrams']),
+                count: _signed(_map(item)['count']),
               ),
           ]
         : const [],
@@ -171,7 +184,7 @@ LotSnapshot _lot(Map<String, Object?> json) {
     category: category,
     karat: _karat(json['karat']),
     stockClass: stock,
-    remainingMilligrams: _positive(json['remaining_milligrams']),
+    remainingMilligrams: _signed(json['remaining_milligrams']),
     remainingCount: remainingCount,
     originalMilligrams: _positive(json['original_milligrams']),
     originalCount: originalCount,

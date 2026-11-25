@@ -185,7 +185,12 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
               ),
               children: [
                 Text(
-                  'اضغط النوع لاختياره، ثم حدد العدد بالأسفل.',
+                  widget.suggestions.isEmpty
+                      ? (widget.category == 'coin'
+                            ? 'لا توجد أصناف جنيهات. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».'
+                            : 'لا توجد أصناف سبائك. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».')
+                      : 'اضغط النوع لاختياره، ثم حدد العدد بالأسفل.',
+                  key: const Key('nominal-picker-hint'),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),

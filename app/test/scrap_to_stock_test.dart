@@ -137,7 +137,9 @@ void main() {
     expect(requests, 2);
   });
 
-  testWidgets('blocks excess scrap then confirms reviewed exact effects', (
+  // Owner feedback of 2026-11-24 (ADR 0051): a move beyond the scrap on hand
+  // is not refused; the scrap goes below zero.
+  testWidgets('a move beyond the scrap on hand can be reviewed', (
     tester,
   ) async {
     final gateway = _Gateway();
@@ -160,12 +162,48 @@ void main() {
     await tester.tap(find.byKey(const Key('scrap-stock-item-خواتم')));
     await tester.pump();
     await tester.enterText(find.byKey(const Key('scrap-stock-grams')), '0.51');
+    await tester.enterText(find.byKey(const Key('scrap-stock-count')), '1');
+    await tester.ensureVisible(find.byKey(const Key('scrap-stock-review')));
+    tester
+        .widget<FilledButton>(find.byKey(const Key('scrap-stock-review')))
+        .onPressed!();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('راجع الوزن'), findsNothing);
+    expect(
+      find.textContaining('ينقص الكسر: 0.51 جرام · عيار 21'),
+      findsOneWidget,
+    );
+    expect(gateway.payload, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('confirms reviewed exact effects', (tester) async {
+    final gateway = _Gateway();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        theme: AppTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ScrapToStockScreen(
+            gateway: gateway,
+            statusGateway: gateway,
+            userId: 'owner-a',
+            shopId: 'shop-a',
+            scrap: _scrap,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('scrap-stock-item-خواتم')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('scrap-stock-grams')), '0');
     await tester.ensureVisible(find.byKey(const Key('scrap-stock-review')));
     tester
         .widget<FilledButton>(find.byKey(const Key('scrap-stock-review')))
         .onPressed!();
     await tester.pump();
-    expect(find.text('راجع الوزن المتاح والعدد واسم الصنف.'), findsOneWidget);
+    expect(find.text('راجع الوزن والعدد واسم الصنف.'), findsOneWidget);
     expect(gateway.payload, isNull);
 
     await tester.enterText(find.byKey(const Key('scrap-stock-grams')), '0.38');

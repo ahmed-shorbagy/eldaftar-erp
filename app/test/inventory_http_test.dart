@@ -25,6 +25,8 @@ HttpOpeningGateway gateway(http.Client client) => HttpOpeningGateway(
 
 void expectPostHeaders(http.Request request) {
   expect(request.headers['apikey'], 'publishable-key');
+  // Every request declares that this build reads a balance below zero.
+  expect(request.headers['X-Eldafttar-Signed-Balances'], '1');
   expect(request.headers['authorization'], 'Bearer access-token');
   expect(request.headers['content-type'], contains('application/json'));
   expect(request.headers['accept'], 'application/json');
@@ -338,44 +340,25 @@ void main() {
           200,
         );
       });
-      final reviewed =
-          (reviewExplicitLotSale(
-                    day: day,
-                    lot: LotSnapshot(
-                      id: operationId,
-                      productId: catalogId,
-                      productName: 'خواتم',
-                      displayName: 'خواتم',
-                      category: 'worked_jewelry',
-                      karat: 21,
-                      stockClass: StockClass.ownedAvailable,
-                      remainingMilligrams: BigInt.from(10000),
-                      remainingCount: BigInt.one,
-                      originalMilligrams: BigInt.from(10000),
-                      originalCount: BigInt.one,
-                      legacyAggregate: false,
-                      denominationId: null,
-                    ),
-                    milligrams: BigInt.from(10000),
-                    count: BigInt.one,
-                    totalPiastres: BigInt.from(250000),
-                    tenders: [
-                      TenderDraft(
-                        method: 'cash',
-                        piastres: BigInt.from(250000),
-                      ),
-                    ],
-                    description: 'بيع دفعة',
-                    customerName: 'عميل',
-                    customerPhone: '',
-                    note: '',
-                  )
-                  as InventoryAccepted<ReviewedCommand>)
-              .value;
+      // The body a build before 2026-11-24 stored for «بيع دفعة محددة».
       final command = PendingFinancialCommand(
         key: key,
-        kind: reviewed.kind,
-        body: reviewed.envelope(key),
+        kind: 'sale',
+        body: {
+          'p_idempotency_key': key,
+          'p_payload': {
+            'version': 2,
+            'kind': 'sale',
+            'expected_day_id': dayId,
+            'expected_day_version': '3',
+            'items': [
+              {'category': 'worked_jewelry', 'karat': 21},
+            ],
+            'lot_selections': [
+              {'lot_id': operationId, 'milligrams': '10000', 'count': '1'},
+            ],
+          },
+        },
       );
       final result = await gateway(
         client,

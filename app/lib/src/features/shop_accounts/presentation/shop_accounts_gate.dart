@@ -847,6 +847,31 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
               store: const PendingFinancialCommands(),
               logoStore: const FileLogoUploadStore(),
             );
+      final Widget Function(BuildContext, {String? traderId})? traderPage =
+          !selected.isOwner || inventory == null || userId == null
+          ? null
+          : (context, {traderId}) => TraderScreen(
+              initialTraderId: traderId,
+              gateway: inventory,
+              statusGateway: opening as OpeningGateway,
+              dayGateway: opening is FinancialGateway
+                  ? opening as FinancialGateway
+                  : null,
+              settlementGateway: opening is PurchaseSettlementGateway
+                  ? opening as PurchaseSettlementGateway
+                  : null,
+              userId: userId,
+              shopId: selected.id,
+              shopName: selected.name,
+              readOnly: readOnly,
+              onboardingStore: widget.onboardingStore,
+              store: const PendingFinancialCommands(),
+              refreshGeneration: _traderGeneration,
+              syncTicks: _ticks,
+            );
+      final WidgetBuilder? traderBuilder = traderPage == null
+          ? null
+          : (context) => traderPage(context);
       return ShopWorkspace(
         key: ValueKey('${widget.currentUserId?.call()}:${selected.id}'),
         shop: selected,
@@ -1019,27 +1044,14 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 store: const PendingFinancialCommands(),
                 refreshGeneration: _inventoryGeneration,
                 syncTicks: _ticks,
+                // «تنبيهات» opens the trader's account on «الحسابات», an
+                // owner-only page.
+                traderBuilder: traderPage == null
+                    ? null
+                    : (context, traderId) =>
+                          traderPage(context, traderId: traderId),
               ),
-        traderBuilder: !selected.isOwner || inventory == null || userId == null
-            ? null
-            : (context) => TraderScreen(
-                gateway: inventory,
-                statusGateway: opening as OpeningGateway,
-                dayGateway: opening is FinancialGateway
-                    ? opening as FinancialGateway
-                    : null,
-                settlementGateway: opening is PurchaseSettlementGateway
-                    ? opening as PurchaseSettlementGateway
-                    : null,
-                userId: userId,
-                shopId: selected.id,
-                shopName: selected.name,
-                readOnly: readOnly,
-                onboardingStore: widget.onboardingStore,
-                store: const PendingFinancialCommands(),
-                refreshGeneration: _traderGeneration,
-                syncTicks: _ticks,
-              ),
+        traderBuilder: traderBuilder,
         repairBuilder:
             !selected.isOwner || opening is! RepairGateway || userId == null
             ? null

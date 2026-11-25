@@ -155,13 +155,18 @@ final class CatalogNominalChoice {
   final bool active;
 }
 
+/// [shopItemsOnly] leaves out the built-in list: a sale or a purchase of
+/// bullion or coins takes only the items the shop has (owner answer of
+/// 2026-11-25: «البيع لازم يكون الأصناف اللي موجودة في السيستم»).
 List<NominalWeightSuggestion> nominalSuggestionsFor({
   required String category,
   Iterable<CatalogNominalChoice> catalog = const [],
+  bool shopItemsOnly = false,
 }) {
   final builtins = [
-    for (final suggestion in builtinNominalWeightSuggestions)
-      if (suggestion.category == category) suggestion,
+    if (!shopItemsOnly)
+      for (final suggestion in builtinNominalWeightSuggestions)
+        if (suggestion.category == category) suggestion,
   ];
   final active = [
     for (final choice in catalog)

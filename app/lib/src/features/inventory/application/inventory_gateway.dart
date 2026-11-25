@@ -62,12 +62,18 @@ final class InventoryTotals {
   InventoryTotals(
     this.buckets, {
     BigInt? originalHeldMilligrams,
+    this.traderReceived,
     this.denominationRows = const [],
     this.coinRows = const [],
   }) : originalHeldMilligrams = originalHeldMilligrams ?? BigInt.zero;
 
   final List<InventoryBucket> buckets;
   final BigInt originalHeldMilligrams;
+
+  /// The weight received from traders, by karat (owner answer of 2026-11-25:
+  /// «الوزنة اللي أنا مستلمها من التجار»). Null from a server that does not
+  /// send it yet.
+  final List<({int karat, BigInt milligrams})>? traderReceived;
   final List<InventoryDenominationRow> denominationRows;
   final List<InventoryCoinRow> coinRows;
 }
@@ -325,6 +331,36 @@ final class ReceiptPage {
   final List<ReceiptSnapshot>? items;
   final String? nextCursor;
   bool get available => items != null;
+}
+
+/// A jewelry item name the shop added (active) or deleted (not active).
+final class ItemNameState {
+  const ItemNameState({required this.name, required this.active});
+
+  final String name;
+  final bool active;
+}
+
+/// The shop's added and deleted item names («إضافة أو حذف صنف»). Kept apart
+/// from [InventoryGateway] so a screen can ask for it only where it exists.
+abstract interface class ItemNamesGateway {
+  /// Missing when the server has no item list yet.
+  Future<ReadPage<ItemNameState>> itemNames({required String callerUserId});
+}
+
+/// The names as a map, or an empty one when the list cannot be read: the
+/// built-in names then show as they always did.
+Future<Map<String, bool>> readItemNameStates(
+  Object? gateway,
+  String callerUserId,
+) async {
+  if (gateway is! ItemNamesGateway) return const {};
+  try {
+    final page = await gateway.itemNames(callerUserId: callerUserId);
+    return {for (final item in page.items ?? const []) item.name: item.active};
+  } catch (_) {
+    return const {};
+  }
 }
 
 abstract class InventoryGateway {
