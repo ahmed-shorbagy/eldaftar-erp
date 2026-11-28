@@ -433,7 +433,39 @@ void main() {
         ShopPermission.traders,
         ShopPermission.repairs,
       });
-      expect(find.text('تم إنشاء حساب الموظف.'), findsOneWidget);
+      // Found on the emulator on 2026-11-28: it said «الموظف» for a partner.
+      expect(find.text('تم إنشاء حساب الشريك.'), findsOneWidget);
+    });
+
+    // Found on the emulator on 2026-11-28: on a phone the list reloaded from
+    // its top after the save, and the message under «إنشاء الحساب» was gone
+    // from the screen.
+    testWidgets('on a phone the message stays where he pressed', (
+      tester,
+    ) async {
+      final gateway = _FakeStaff(const []);
+      await _pumpStaff(tester, gateway, size: const Size(390, 800));
+      await tester.tap(find.text('شريك'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'شريك المحل');
+      await tester.enterText(fields.at(1), '201000000009');
+      await tester.enterText(fields.at(2), 'password-9');
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('shop-staff-create')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byKey(const Key('shop-staff-create')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-staff-create')));
+      await tester.pumpAndSettle();
+
+      final message = find.text('تم إنشاء حساب الشريك.');
+      expect(message, findsOneWidget);
+      final rect = tester.getRect(message);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(800));
     });
 
     testWidgets('says so when the pages of a new partner were not saved', (

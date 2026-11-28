@@ -157,7 +157,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
           cashInputValue(_cash[method.code]!.text),
         );
         if (parsed is! Accepted<Piastres>) {
-          setState(() => _message = 'أدخل النقد المعدود لكل وسيلة .');
+          setState(() => _message = 'أدخل النقد المعدود لكل وسيلة.');
           return;
         }
         countedCash[method.code] = parsed.value.value;

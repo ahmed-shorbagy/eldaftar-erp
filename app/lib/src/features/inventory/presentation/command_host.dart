@@ -140,6 +140,39 @@ class _CommandHostState extends State<CommandHost> {
   bool _error = false;
   // M1: the gateway code behind an error message picks the banner tone.
   String? _errorCode;
+  // The status banner sits above the fields, while the buttons that change it
+  // are below them: on a phone a refusal or a save would be off screen. The
+  // review's own note is left where it is, next to the summary and «تأكيد».
+  final _noticeKey = GlobalKey();
+  final _scroll = ScrollController();
+
+  @override
+  void setState(VoidCallback fn) {
+    final before = (_message, _error, _saved);
+    super.setState(fn);
+    if (_message != null &&
+        (_error || _saved) &&
+        (_message, _error, _saved) != before) {
+      _revealNotice();
+    }
+  }
+
+  void _revealNotice() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final duration = MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180);
+      final target = _noticeKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target, duration: duration);
+      } else if (_scroll.hasClients) {
+        // Scrolled far enough that the list no longer builds the banner: it
+        // is at the top of the page.
+        _scroll.animateTo(0, duration: duration, curve: Curves.easeOut);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -155,6 +188,7 @@ class _CommandHostState extends State<CommandHost> {
     for (final source in widget.watched) {
       source.removeListener(_invalidate);
     }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -422,6 +456,7 @@ class _CommandHostState extends State<CommandHost> {
         ),
       if (_message != null) ...[
         InventoryNotice(
+          key: _noticeKey,
           message: _message!,
           error: _error,
           tone: _error
@@ -482,7 +517,11 @@ class _CommandHostState extends State<CommandHost> {
     }
     return PopScope(
       canPop: !_busy,
-      child: InventoryPage(title: widget.title, children: children),
+      child: InventoryPage(
+        title: widget.title,
+        scrollController: _scroll,
+        children: children,
+      ),
     );
   }
 }

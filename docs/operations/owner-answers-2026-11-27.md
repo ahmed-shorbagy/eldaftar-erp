@@ -93,3 +93,53 @@ Not run: the emulator or a phone; the admin gates (the admin was not touched); a
 Added on 2026-11-28 by the developer's decisions: migrations `20261128100000_trader_weight_bought_for_money` and `20261128100100_open_day_for_inventory` on development after a run in a batch that rolled back; `owner_answers_2026_11_27_hosted.sql` again `RESULT ok`; the app's closed-day forms with `closed_day_buttons_test.dart` and captures; full `flutter test` 2,269 passed.
 
 Questions prepared for him, not sent: [owner-questions-2026-11-27.ar.md](owner-questions-2026-11-27.ar.md). Questions 2 and 3 were taken out of it on 2026-11-28; the other numbers are kept.
+
+## 6. On the emulator, 2026-11-28
+
+The debug app built from `577e564` ran on the Pixel 7 emulator (`emulator-5554`, 1080 × 2400, font 100 %) against development, in Arabic, signed in as the owner of the test shop «DirectOpen1118». Its open day was 18 November. Screens are under `app/build/emulator-check-2026-11-28/` (not in the repository). What it left on that shop: an expense «EmulatorCheck» of 1,000 from «انستا» on 18 November, that day closed, a day of 28 November opened, «إضافة نقدية» of 1,000 to «انستا», and a «تسديد» of 10.00 g of scrap 18 to «Test Trader».
+
+| Checked | Seen |
+| --- | --- |
+| Closing below zero (Q1) | With «انستا» at −1,000 and the rest counted, «مراجعة العد» showed «يوجد رصيد بالسالب» with «انستا: −1,000.00 جنيه» and «تخطي» / «إلغاء». «إلغاء» kept the count as typed. «تخطي», then «تأكيد تقفيل اليومية», closed the day. Cash then read 5,000, the −1,000 carried as it was, and the close's audit event holds the skipped list. |
+| Buttons on a closed day (Q6) | «الجرد الفوري» said «اليوم مغلق. أي تعديل من هنا يفتح يوم عمل جديدًا ويُسجَّل عليه.», and the three buttons worked. «إضافة أو تعديل نقدية» was reviewed. On «تأكيد العملية» it said «فُتح يوم عمل جديد وتم حفظ العملية عليه.», and development shows the 28 November day opened, then the addition saved on it. |
+| «وزنة التجار» and «تسديد» (Q2, Q10) | Before: «اجمالي الوزنة 21» 123.25, «وزنة التجار 21» 112.00, «الوزنة الأصلية 21» 11.25. «تسديد» of 10.00 g of scrap 18 showed «وزنة 21: 103.43 جرام» before and after review, and saved. After: 114.68, 103.43 and 11.25, with «الكسر 18» at −10.00. |
+| Edit and delete, partner pages (Q12, Q13) | The staff form offers «تعديل أو مسح العمليات» to an employee and a partner, and for a partner the six grants and every page of ADR 0055 and 0056. Nothing was created. |
+| Light and dark | The ledger, «الجرد الفوري», «المزيد», «تسديد التاجر» and the staff form read well in both. |
+
+Found and fixed the same day:
+
+| Found | Done |
+| --- | --- |
+| On «تقفيل اليومية», «مراجعة العد» pressed from the top of the count seemed to do nothing. Its error, and after «تخطي» the review, are at the end of the count, below the screen, while the button is pinned. | A new error or review scrolls into view above the button (`daily_close_screen.dart`). |
+| On «تسديد التاجر», a long form, a refusal or a save showed only at the top, while the owner was at the buttons at the bottom. | The shared host of the inventory forms scrolls its status into view on a refusal or a save, not on the review's own note (`command_host.dart`). This covers every inventory form. |
+| «أدخل النقد الفعلي لكل وسيلة .» had a space before the full stop, and so did «أدخل النقد المعدود لكل وسيلة .» on «مراجعة تسوية فرق الجرد». | Removed. |
+
+Tests: four in `closing_below_zero_test.dart` and `trader_payment_form_test.dart` hold the messages on a 390 × 800 screen. They fail without the fix. `dart format`, `dart analyze` (no issues) and the full `flutter test` (2,273 passed, none failed); the invoice images it rewrites were restored. Seen again on the emulator after the fix: the close error above the button, and the trader's refusal at the top.
+
+Noticed and left as it is:
+
+- Leaving «تقفيل اليومية» says the counts «تعود عند فتح التقفيل مرة أخرى». They do not come back once any operation is recorded on the day, because the draft belongs to the day's version.
+- «الحسابات» still shows «(0 قرشاً)» beside the money owed; the page waits for his review.
+- «المزيد» still has «المساعدة».
+
+### A partner and an employee, signed in
+
+With the developer's yes of 2026-11-28, the owner created two accounts on the test shop from «الموظفون والصلاحيات»: «TestEmployee» (employee: «البيع», «الشراء», «تعديل أو مسح العمليات») and «TestPartner» (partner: the same three, with the pages «الحسابات» and «تقفيل اليومية وفريق عد التقفيل»). Their phones and passwords are in the git-ignored `app/config/.env.test-shop`. The sign-in form takes the phone in its local form, 0 then 10 digits; the staff form stores it as 20 then 10 digits.
+
+| Signed in as | Seen |
+| --- | --- |
+| The partner | The ledger with «إجمالي النقدية» and the shop's operations. Tabs «الدفتر» and «المزيد» only; no «الجرد الفوري» and no «بيانات العملاء». «إجراءات سريعة»: «بيع كسر» and «تقفيل اليومية». «المزيد»: «الحسابات» and «فريق عد التقفيل», and no other page or shop setting. «الحسابات» opened «Test Trader» with 103.43 g. A sale he recorded showed «تعديل» and «مسح العملية»; he changed it from 1,000 to 1,100 and then deleted it. The audit events of the sale, the edit and the delete are all under his account. |
+| The employee | «إجمالي البيع» and «إجمالي الشراء», no shop cash. «إجراءات سريعة»: «بيع كسر» only. «المزيد»: no page. His ledger lists only his own operations. A sale he recorded showed «تعديل» and «مسح العملية», and he deleted it. |
+
+Found and fixed:
+
+| Found | Done |
+| --- | --- |
+| After the partner was created, the message said «تم إنشاء حساب الموظف.». | It names the role: «تم إنشاء حساب الشريك.» for a partner (`shop_staff_screen.dart`). |
+| After «إنشاء الحساب» the page reloaded from its top, so the message under the button was off the screen. The form is long for a partner. | Only the first load replaces the page with the spinner. A reload keeps the page, its scroll and the message. |
+
+A test in `partner_pages_test.dart` creates a partner on a 390 × 800 screen and holds the message on screen. Against the old code it fails on the wording. Full `flutter test`: 2,274 passed, none failed.
+
+Left after this pass, on development: the two accounts, and the partner's and the employee's sales (both deleted; the operations stay in the audit trail). The owner was signed in again at the end.
+
+Not checked on the emulator: a page the partner was not given, refused by the server from his side; the app hides those pages, and the server's refusal is covered by `partner_owner_pages_hosted.sql`. Media upload as a partner. A 130 % font, a second phone size, the iPhone or Windows builds.

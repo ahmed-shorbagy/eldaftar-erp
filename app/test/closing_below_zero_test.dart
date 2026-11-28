@@ -514,6 +514,50 @@ void main() {
       expect(closed, isTrue);
     });
 
+    // Found on the emulator on 2026-11-28: on a phone the count is longer
+    // than the screen, «مراجعة العد» is pinned below it, and the error and
+    // the review are at the end of the count. Pressed from the top, the
+    // button seemed to do nothing.
+    group('on a phone, what «مراجعة العد» answers is on screen', () {
+      const phone = Size(390, 800);
+
+      void expectOnScreen(WidgetTester tester, Finder what, Key button) {
+        expect(what, findsOneWidget);
+        final rect = tester.getRect(what);
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(tester.getRect(find.byKey(button)).top),
+        );
+      }
+
+      testWidgets('the error when nothing was typed', (tester) async {
+        await _pump(tester, _Gateway(), size: phone);
+        await tester.tap(find.byKey(const Key('close-review')));
+        await tester.pumpAndSettle();
+
+        expectOnScreen(
+          tester,
+          find.text('أدخل النقد الفعلي لكل وسيلة.'),
+          const Key('close-review'),
+        );
+      });
+
+      testWidgets('the review after «تخطي»', (tester) async {
+        await _pump(tester, _Gateway(), size: phone);
+        await _typeCount(tester);
+        await _pressReview(tester);
+        await tester.tap(find.byKey(const Key('close-below-zero-skip')));
+        await tester.pumpAndSettle();
+
+        expectOnScreen(
+          tester,
+          find.textContaining('تطابق الدفتر'),
+          const Key('close-confirm'),
+        );
+      });
+    });
+
     testWidgets('a difference elsewhere still stops the close after «تخطي»', (
       tester,
     ) async {

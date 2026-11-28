@@ -83,6 +83,47 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   bool _unknown = false;
   final _pending = const PendingFinancialCommands();
 
+  // The review and the error sit at the end of the count, while «مراجعة العد»
+  // is pinned below it: a new one is scrolled into view, or pressing the
+  // button from the top of the page would seem to do nothing.
+  final _reviewKey = GlobalKey();
+  final _errorKey = GlobalKey();
+  final _scroll = ScrollController();
+
+  @override
+  void setState(VoidCallback fn) {
+    final review = _review;
+    final error = _error;
+    super.setState(fn);
+    if (_error != null && _error != error) {
+      _reveal(_errorKey, 1);
+    } else if (_review != null && !identical(_review, review)) {
+      _reveal(_reviewKey, 0);
+    }
+  }
+
+  void _reveal(GlobalKey key, double alignment, {bool retried = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = key.currentContext;
+      if (target == null) {
+        // Far down a long count the list has not built it yet: it is at the
+        // end, so go there and place it on the next frame.
+        if (retried || !_scroll.hasClients) return;
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        _reveal(key, alignment, retried: true);
+        return;
+      }
+      Scrollable.ensureVisible(
+        target,
+        alignment: alignment,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+      );
+    });
+  }
+
   // U1: counts survive Back and app restarts as a device-local draft.
   Map<String, String> _draft = const {};
   bool _draftRestored = false;
@@ -299,6 +340,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   @override
   void dispose() {
     _draftTimer?.cancel();
+    _scroll.dispose();
     for (final field in _cellCounts.values) {
       field.dispose();
     }
@@ -345,7 +387,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         // A balance below zero cannot be counted; its field may stay empty.
         cash[entry.key as String] = '0';
       } else {
-        setState(() => _error = 'أدخل النقد الفعلي لكل وسيلة .');
+        setState(() => _error = 'أدخل النقد الفعلي لكل وسيلة.');
         return;
       }
     }
@@ -703,6 +745,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(
+                controller: _scroll,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.all(16),
@@ -861,6 +904,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                   if (_review != null) ...[
                     const SizedBox(height: 16),
                     Card(
+                      key: _reviewKey,
                       color: theme.colorScheme.primaryContainer,
                       child: const Padding(
                         padding: EdgeInsets.all(16),
@@ -900,6 +944,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     AppBanner(
+                      key: _errorKey,
                       tone: _unknown ? MessageTone.warning : MessageTone.error,
                       title: _error!,
                     ),

@@ -255,7 +255,9 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
         _busy = false;
         _error = !pagesSaved;
         _message = pagesSaved
-            ? 'تم إنشاء حساب الموظف.'
+            ? (role == 'partner'
+                  ? 'تم إنشاء حساب الشريك.'
+                  : 'تم إنشاء حساب الموظف.')
             : 'تم إنشاء الحساب، وتعذر حفظ الصفحات. افتح الصلاحيات واحفظها مرة أخرى.';
       });
       await _refresh();
@@ -410,7 +412,10 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: _loading
+            // Only the first load replaces the page. A reload after a save
+            // keeps it, with its scroll and the message under «إنشاء الحساب»;
+            // the page jumped to its top on 2026-11-28 and hid the message.
+            child: _loading && _directory == null
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
                     padding: const EdgeInsets.all(16),

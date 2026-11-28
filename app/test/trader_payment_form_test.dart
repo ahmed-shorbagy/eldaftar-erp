@@ -489,6 +489,51 @@ void main() {
     expect(_payload(sent.single)['tenders'], isEmpty);
   });
 
+  // Found on the emulator on 2026-11-28: on a phone the status line is at the
+  // top of the form and the buttons that change it are at the bottom.
+  group('on a phone, the status is scrolled into view', () {
+    void expectOnScreen(WidgetTester tester, String text) {
+      final what = find.text(text);
+      expect(what, findsOneWidget);
+      final rect = tester.getRect(what);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(800));
+    }
+
+    testWidgets('the success once the server confirms it', (tester) async {
+      await _pump(
+        tester,
+        (scope) => TraderPaymentForm(scope: scope, trader: _trader()),
+        height: 800,
+      );
+      // The buttons are below the fold; he scrolls down to each.
+      Future<void> scrollAndTap(Key key) async {
+        await tester.scrollUntilVisible(
+          find.byKey(key),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await _tap(tester, key);
+      }
+
+      await _type(tester, const Key('pay-scrap-18'), '10');
+      await scrollAndTap(const Key('command-review'));
+      await scrollAndTap(const Key('command-submit'));
+      expectOnScreen(tester, 'تم حفظ العملية بنجاح.');
+    });
+
+    testWidgets('a refusal of the review', (tester) async {
+      await _pump(
+        tester,
+        (scope) => TraderPaymentForm(scope: scope, trader: _trader()),
+        height: 800,
+      );
+      await _type(tester, const Key('pay-cash-cash'), '1000.01');
+      await _tap(tester, const Key('command-review'));
+      expectOnScreen(tester, 'المبلغ المُدخل أكبر من النقدية المتبقية للتاجر.');
+    });
+  });
+
   testWidgets('more than he is owed is refused before anything is sent', (
     tester,
   ) async {
