@@ -49,6 +49,17 @@ final class FinancialDayState {
 /// Capability for version-two named stock observations with nullable weights.
 abstract interface class ClosingObservationGateway {}
 
+/// Opening a new business day from «الجرد الفوري» when a change is confirmed
+/// while the day is closed (the developer's decision of 2026-11-28: its three
+/// buttons are not locked on a closed day). The server lets the owner, or a
+/// partner holding «الجرد» or «تقفيل اليومية», open the day this way.
+abstract interface class InventoryDayOpener {
+  Future<FinancialCommandResult> openDayForInventory({
+    required String callerUserId,
+    required String idempotencyKey,
+  });
+}
+
 /// Closing a day that holds balances below zero (owner answer of 2026-11-27:
 /// a message names them, «تخطي» closes the day and they stay as they are).
 abstract interface class ClosingBelowZeroGateway {

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../daily_ledger/application/daily_ledger_view.dart';
 import '../../daily_ledger/application/financial_gateway.dart';
+import '../../daily_ledger/application/idempotency_key.dart';
 import '../../daily_ledger/application/opening_gateway.dart';
 import '../../daily_ledger/application/pending_financial_command.dart';
 import '../../daily_ledger/data/pending_financial_command.dart';
@@ -94,8 +95,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
   final _scroll = ScrollController();
   Timer? _reveal;
 
+  /// The three buttons are not locked on a closed day (the developer's
+  /// decision of 2026-11-28, owner note C2): a change confirmed then opens a
+  /// new day and is saved on it.
+  bool get _canOpenDay =>
+      !widget.readOnly && widget.dayGateway is InventoryDayOpener;
+
   bool get _writesEnabled =>
-      !widget.readOnly && _day != null && !_otherPending && !_inventoryPending;
+      !widget.readOnly &&
+      (_day != null || _canOpenDay) &&
+      !_otherPending &&
+      !_inventoryPending;
 
   @override
   void initState() {
@@ -454,7 +464,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         _otherPending = otherPending;
         _inventoryPending = inventoryPending;
         _message = message ?? _closedCopy(day);
-        _messageError = message != null || day == null;
+        _messageError = message != null || (day == null && !_canOpenDay);
       });
     } finally {
       _reloadInFlight = false;
@@ -467,6 +477,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String? _closedCopy(DayAnchor? day) {
     if (widget.readOnly) {
       return 'الاشتراك منتهٍ. المخزون للقراءة ولم يُرسل أمر.';
+    }
+    if (day == null && _canOpenDay) {
+      return 'اليوم مغلق. أي تعديل من هنا يفتح يوم عمل جديدًا ويُسجَّل عليه.';
     }
     if (day == null && widget.dayGateway != null) {
       return 'اليوم مغلق. افتح اليوم من الدفتر قبل أي تعديل.';
@@ -494,6 +507,23 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
+  /// Opens a new business day for a change confirmed while the day is closed
+  /// and returns it; null when no day is open afterwards. The day is read
+  /// after the request whatever its answer, so a lost answer is not guessed.
+  Future<DayAnchor?> _openDayForChange() async {
+    final Object? opener = widget.dayGateway;
+    if (opener is! InventoryDayOpener) return null;
+    try {
+      await opener.openDayForInventory(
+        callerUserId: widget.userId,
+        idempotencyKey: newIdempotencyKey(),
+      );
+    } catch (_) {
+      // The read below tells whether a day is open.
+    }
+    return _reloadDay();
+  }
+
   /// Names on the table that still hold weight or pieces.
   Set<String> get _stockedNames => {
     for (final row in _grid?.rows ?? const <InventoryGridRow>[])
@@ -512,6 +542,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     day: _day,
     reloadDay: _reloadDay,
     onConfirmed: _load,
+    openDay: _canOpenDay ? _openDayForChange : null,
   );
 
   Future<void> _open(Widget page) async {

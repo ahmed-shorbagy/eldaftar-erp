@@ -223,6 +223,9 @@ declare
   v_rings text;
   v_base_w bigint;
   v_base_r bigint;
+  v_partner uuid := gen_random_uuid();
+  v_employee uuid := gen_random_uuid();
+  v_declared text;
 begin
   select membership.user_id into v_owner
   from public.shop_memberships as membership
@@ -394,7 +397,55 @@ begin
   perform pg_temp.expect('a sent count closes after «تخطي»', v_r ->> 'ok', 'true');
   perform pg_temp.expect('the count task is closed',
     (select state from public.closing_count_tasks where id = v_task), 'closed');
-  perform public.open_daily_ledger_day(gen_random_uuid());
+
+  -- Decision 8 (the developer's decision of 2026-11-28 on note C2): the three
+  -- buttons of «الجرد الفوري» are not locked on a closed day. Whoever holds
+  -- them opens the new day when he confirms a change; an employee does not.
+  insert into auth.users (id, instance_id, aud, role, phone, raw_user_meta_data,
+    created_at, updated_at)
+  select member.id, '00000000-0000-0000-0000-000000000000', 'authenticated',
+    'authenticated', '2019' || lpad((floor(random() * 1e8))::bigint::text, 8, '0'),
+    jsonb_build_object('display_name', member.name), now(), now()
+  from (values (v_partner, 'شريك جرد اختبار'), (v_employee, 'موظف اختبار')) as member(id, name);
+  insert into public.shop_memberships (shop_id, user_id, role)
+  values (v_shop, v_partner, 'partner'), (v_shop, v_employee, 'employee');
+  perform public.set_shop_staff_grants_v1(gen_random_uuid(), v_partner, array['inventory']);
+  perform public.set_shop_staff_grants_v1(gen_random_uuid(), v_employee, array['sale', 'purchase']);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_employee, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_employee::text, true);
+  perform pg_temp.expect('an employee does not open the day from «الجرد الفوري»',
+    pg_temp.refused(format('select public.open_day_for_inventory_v1(%L)', gen_random_uuid())),
+    'forbidden');
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_partner, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_partner::text, true);
+  perform pg_temp.expect('«فتح يوم جديد» on the ledger stays with «تقفيل اليومية»',
+    pg_temp.refused(format('select public.open_daily_ledger_day(%L)', gen_random_uuid())),
+    'forbidden');
+  v_key := gen_random_uuid();
+  v_declared := coalesce(current_setting('app.required_shop_permission', true), '');
+  v_r := public.open_day_for_inventory_v1(v_key);
+  perform pg_temp.expect('the grant declaration is left as it was',
+    coalesce(current_setting('app.required_shop_permission', true), ''), v_declared);
+  perform pg_temp.expect('a partner holding «الجرد» opens the day for his change',
+    v_r ->> 'ok', 'true');
+  perform pg_temp.expect('the day he opened is the open day',
+    public.get_daily_ledger_day_state() ->> 'business_day_id', v_r ->> 'business_day_id');
+  perform pg_temp.expect('the opening is audited under his own account',
+    (select event.actor_user_id::text from public.financial_audit_events as event
+      where event.operation_id = (v_r ->> 'operation_id')::uuid
+        and event.action = 'business_day_opened'), v_partner::text);
+  perform pg_temp.expect('a retry is the same opening',
+    public.open_day_for_inventory_v1(v_key) ->> 'replayed', 'true');
+  perform pg_temp.expect('an open day is not opened again',
+    pg_temp.refused(format('select public.open_day_for_inventory_v1(%L)', gen_random_uuid())),
+    'day_not_closed');
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_owner::text, true);
+  perform pg_temp.expect('the owner finds the day open',
+    public.get_daily_ledger_day_state() ->> 'state', 'open');
   perform pg_temp.flush();
 
   -- 3. C7: «أخدت من الحاج حسين 100 جرام وسددتله 50 جرام، المفروض بقى وزنة
@@ -500,15 +551,21 @@ begin
   perform set_config('request.headers', '{"x-eldafttar-signed-balances":"1"}', true);
   -- Money he is owed: a second weight bought for money on credit.
   v_receipt := pg_temp.receive(v_trader, 10000, 2);
+  perform pg_temp.expect('a received weight is counted until it is bought',
+    (pg_temp.tw('trader_weight', 21) - v_base_w)::text, '40429');
+  v_base_r := pg_temp.tw('trader_received', 21);
   perform public.post_ownership_transfer_v1(gen_random_uuid(),
     pg_temp.anchor('ownership_transfer') || jsonb_build_object(
       'receipt_id', v_receipt, 'milligrams', '10000', 'count', '2',
       'reason', 'شراء', 'price_piastres', '500000', 'tenders', '[]'::jsonb,
       'purchase_obligation_piastres', '500000'));
   perform pg_temp.flush();
-  -- Open point for the owner: a weight bought for money stays counted.
-  perform pg_temp.expect('a weight bought for money is still counted, as before',
-    (pg_temp.tw('trader_weight', 21) - v_base_w)::text, '40429');
+  -- A weight bought for money is the shop's (C1; the developer's decision of
+  -- 2026-11-28): it leaves «وزنة التجار» although its price is still owed.
+  perform pg_temp.expect('a weight bought for money leaves «وزنة التجار»',
+    (pg_temp.tw('trader_weight', 21) - v_base_w)::text, '30429');
+  perform pg_temp.expect('an older build still reads everything received',
+    (pg_temp.tw('trader_received', 21) - v_base_r)::text, '0');
   v_amount := pg_temp.book(v_shop, 'cash_method', 'instant_transfer', null);
   perform pg_temp.expect('cash is paid by method',
     pg_temp.pay(v_trader, '[]',
@@ -522,7 +579,7 @@ begin
     pg_temp.pay(v_trader, '[]', '[{"method":"cash","piastres":"300001"}]'),
     'trader_money_exceeded');
   perform pg_temp.expect('cash does not change the weight owed',
-    (pg_temp.tw('trader_weight', 21) - v_base_w)::text, '40429');
+    (pg_temp.tw('trader_weight', 21) - v_base_w)::text, '30429');
   perform pg_temp.expect('a payment of another shape is refused',
     pg_temp.refused(format(
       'select public.post_trader_payment_v1(gen_random_uuid(), %L::jsonb)',
@@ -598,6 +655,6 @@ begin
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
   perform set_config('request.jwt.claim.sub', v_owner::text, true);
 
-  raise exception 'RESULT ok: an addition against a balance below zero and the last piece; closing below zero after «تخطي», the next day and a sent count; «وزنة التجار» after paying back; the trader payment, its refusals and where it shows; access';
+  raise exception 'RESULT ok: an addition against a balance below zero and the last piece; closing below zero after «تخطي», the next day and a sent count; the day opened from «الجرد الفوري»; «وزنة التجار» after paying back and after a purchase for money; the trader payment, its refusals and where it shows; access';
 end;
 $check$;

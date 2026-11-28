@@ -14,6 +14,10 @@ import 'inventory_widgets.dart';
 
 const reviewStaleCopy = 'تغيّرت البيانات. راجع العملية من جديد قبل التأكيد.';
 const dayStaleCopy = 'تغيّر يوم العمل. راجع العملية من جديد قبل التأكيد.';
+const opensDayCopy =
+    'اليوم مغلق. عند تأكيد الحفظ يُفتح يوم عمل جديد وتُسجَّل العملية عليه.';
+const openDayFailedCopy =
+    'تعذر فتح يوم عمل جديد، ولم تُحفظ العملية. تحقق من الاتصال ثم أعد المحاولة.';
 
 /// Notifies when a visible field changes so a stored review cannot be sent.
 class FormRevision extends ChangeNotifier {
@@ -77,6 +81,7 @@ class CommandHost extends StatefulWidget {
     this.onConfirmed,
     this.reviewBuilder,
     this.savedBuilder,
+    this.openDay,
   });
 
   final String title;
@@ -102,12 +107,29 @@ class CommandHost extends StatefulWidget {
   /// confirmed the save; null from the builder shows nothing.
   final Widget? Function(ReviewedCommand review)? savedBuilder;
 
+  /// Opens a new business day when none is open and returns it, or null when
+  /// no day is open afterwards. With it the form is not locked on a closed
+  /// day: the change is reviewed first, and the day opens when the save is
+  /// confirmed (the developer's decision of 2026-11-28 for the three buttons
+  /// of «الجرد الفوري»).
+  final Future<DayAnchor?> Function()? openDay;
+
   @override
   State<CommandHost> createState() => _CommandHostState();
 }
 
 class _CommandHostState extends State<CommandHost> {
+  /// Stands for the day that opens on confirm while a change is reviewed on
+  /// a closed day. It never leaves the device: the command that is sent is
+  /// built again on the opened day.
+  static final DayAnchor _unopened =
+      (DayAnchor.tryCreate('00000000-0000-4000-8000-000000000000', '1')
+              as InventoryAccepted<DayAnchor>)
+          .value;
+
   DayAnchor? _day;
+  // The day this form opened; kept when the widget is rebuilt on its old day.
+  DayAnchor? _opened;
   ReviewedCommand? _review;
   PendingFinancialCommand? _pending;
   String? _key;
@@ -150,7 +172,7 @@ class _CommandHostState extends State<CommandHost> {
     final dayChanged =
         oldWidget.day?.dayId != widget.day?.dayId ||
         oldWidget.day?.versionWire != widget.day?.versionWire;
-    if (!_unconfirmed && !_busy) _day = widget.day;
+    if (!_unconfirmed && !_busy) _day = widget.day ?? _opened;
     if (dayChanged && _review != null && !_busy && !_unconfirmed && !_saved) {
       setState(() {
         _review = null;
@@ -172,7 +194,9 @@ class _CommandHostState extends State<CommandHost> {
   }
 
   Future<void> _onReview() async {
-    final day = _day;
+    // On a closed day the review stands on a placeholder; the line above the
+    // form already says a new day opens when the save is confirmed.
+    final day = _day ?? (widget.openDay == null ? null : _unopened);
     if (day == null || widget.readOnly || _busy || _unconfirmed) return;
     final result = widget.onReview(day);
     setState(() {
@@ -190,9 +214,24 @@ class _CommandHostState extends State<CommandHost> {
     });
   }
 
+  /// A command without the day it is anchored to.
+  String _body(ReviewedCommand command) => jsonEncode({
+    for (final entry in command.payload.entries)
+      if (entry.key != 'expected_day_id' && entry.key != 'expected_day_version')
+        entry.key: entry.value,
+  });
+
   bool _fresh(ReviewedCommand stored, ReviewedCommand next, DayAnchor day) {
     final payloadDay = stored.payload['expected_day_id'];
     final payloadVersion = stored.payload['expected_day_version'];
+    // Reviewed on a closed day: what he reviewed is the change itself, and
+    // the command now stands on the day that was opened for it.
+    if (payloadDay == _unopened.dayId) {
+      return next.kind == stored.kind &&
+          next.payload['expected_day_id'] == day.dayId &&
+          next.payload['expected_day_version'] == day.versionWire &&
+          _body(next) == _body(stored);
+    }
     return next.kind == stored.kind &&
         payloadDay == day.dayId &&
         payloadVersion == day.versionWire &&
@@ -201,18 +240,37 @@ class _CommandHostState extends State<CommandHost> {
 
   Future<void> _submit() async {
     final stored = _review;
-    final day = _day;
-    if (stored == null ||
-        day == null ||
-        _busy ||
-        widget.readOnly ||
-        _unconfirmed) {
-      return;
+    if (stored == null || _busy || widget.readOnly || _unconfirmed) return;
+    var open = _day;
+    if (open == null) {
+      // The day is closed: open a new one, then save the change on it.
+      final opener = widget.openDay;
+      if (opener == null) return;
+      setState(() {
+        _busy = true;
+        _errorCode = null;
+        _message = null;
+      });
+      open = await opener();
+      if (!mounted) return;
+      if (open == null) {
+        setState(() {
+          _busy = false;
+          _error = true;
+          _errorCode = null;
+          _message = openDayFailedCopy;
+        });
+        return;
+      }
+      _opened = open;
+      _day = open;
     }
+    final day = open;
     final fresh = widget.onReview(day);
     if (fresh is! InventoryAccepted<ReviewedCommand> ||
         !_fresh(stored, fresh.value, day)) {
       setState(() {
+        _busy = false;
         _review = null;
         _error = true;
         _errorCode = null;
@@ -269,6 +327,8 @@ class _CommandHostState extends State<CommandHost> {
         _errorCode = null;
         _message = result.replayed
             ? 'تم حفظ هذه العملية سابقًا، ولم تتكرر.'
+            : _opened != null
+            ? 'فُتح يوم عمل جديد وتم حفظ العملية عليه.'
             : 'تم حفظ العملية بنجاح.';
       });
       widget.onConfirmed?.call();
@@ -342,10 +402,23 @@ class _CommandHostState extends State<CommandHost> {
           'الاشتراك منتهٍ. هذا النموذج للقراءة ولا يرسل أوامر.',
           key: Key('command-readonly'),
         ),
-      if (_day == null && !widget.readOnly)
+      if (_day == null && !widget.readOnly && widget.openDay == null)
         const Text(
           'لا يوجد يوم عمل مفتوح. افتح اليوم من الدفتر قبل أي أمر.',
           key: Key('command-no-day'),
+        ),
+      if (_day == null && !widget.readOnly && widget.openDay != null)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(opensDayCopy, key: Key('command-opens-day')),
+        ),
+      if (_opened != null && !_saved && !widget.readOnly)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'فُتح يوم عمل جديد. العملية لم تُحفظ بعد.',
+            key: Key('command-day-opened'),
+          ),
         ),
       if (_message != null) ...[
         InventoryNotice(
@@ -370,7 +443,10 @@ class _CommandHostState extends State<CommandHost> {
       CommandActions(
         busy: _busy,
         readOnly: widget.readOnly || _saved,
-        canReview: widget.canReview && _day != null && !_saved,
+        canReview:
+            widget.canReview &&
+            (_day != null || widget.openDay != null) &&
+            !_saved,
         canSubmit: _review != null && !_saved,
         unconfirmed: _unconfirmed,
         onReview: _onReview,

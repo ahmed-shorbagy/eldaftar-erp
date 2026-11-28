@@ -58,7 +58,7 @@ These are the developer's readings, not his words. Each is either decided by the
 
 ## 4. To ask him again (not sent)
 
-Q3 (the reports) and Q6 (the buttons on a closed day), reworded with what the app really does, and any point of section 3 that the developer sends back to him.
+Q3 (the reports) and Q6 (the buttons on a closed day), reworded with what the app really does, and any point of section 3 that the developer sends back to him. On 2026-11-28 the developer decided Q6 and the money purchase of «وزنة التجار» himself (section 5); they are no longer asked.
 
 ## 5. Built on 2026-11-27
 
@@ -67,10 +67,10 @@ Decisions and the note each comes from are in [ADR 0056](../adr/0056-owner-answe
 | Q | What the app does now | What is left |
 | --- | --- | --- |
 | 1 Closing below zero (C6) | On «مراجعة العد», when any balance is below zero, a message «يوجد رصيد بالسالب» lists each one with its figure (a cash method, a stock line by item and karat, a scrap karat). «إلغاء» leaves him on the count and sends nothing. «تخطي» goes on to the existing review, which names what stays below zero, and «تأكيد تقفيل اليومية» closes the day. No balance moves and no correction is recorded; the next day opens with the same figures. The same message is on the owner's review of a count sent by «فريق عد التقفيل». | The counting employee's form is unchanged: he sees no balance and no message. An older build still cannot close such a day. |
-| 2 «وزنة التجار» (C7) | The card reads a new total, `trader_weight`: what was received from traders minus what was paid back on the weight owed for it, by «تسوية ذهب» or by the new «تسديد». 100 g taken and 50 g paid back show 50 g. «الوزنة الأصلية 21» moves with it. | A weight bought for money, and a weight not yet added to stock, stay counted as before: questions 3 and 4. A weight taken with «شراء مقابل ذهب» was never counted and still is not. |
+| 2 «وزنة التجار» (C7) | The card reads a new total, `trader_weight`: what was received from traders minus what was paid back on the weight owed for it, by «تسوية ذهب» or by the new «تسديد». 100 g taken and 50 g paid back show 50 g. «الوزنة الأصلية 21» moves with it. | Since 2026-11-28, by the developer's decision read from C1, a weight bought for money leaves «وزنة التجار» when it is bought. A weight not yet added to stock stays counted as before: question 4. A weight taken with «شراء مقابل ذهب» was never counted and still is not. |
 | 3 The reports (C8) | Nothing built. | Question 1, with the three pages named. |
 | 4, 5, 7 | Unchanged, as he confirmed. | — |
-| 6 Buttons on a closed day (C2) | Nothing built. Found: after a close the next day does not open by itself; the owner opens it from the ledger's «إجراءات سريعة» («فتح يوم جديد»), and until then the three buttons are off. | Question 2, with that. |
+| 6 Buttons on a closed day (C2) | Nothing built on 2026-11-27. Found: after a close the next day does not open by itself; the owner opens it from the ledger's «إجراءات سريعة» («فتح يوم جديد»), and until then the three buttons are off. | Decided by the developer on 2026-11-28 without asking him: the three buttons are not locked. A change is reviewed first; on «تأكيد» a new day opens and the change is saved on it (ADR 0056 decision 8). |
 | 8 Below zero, then added (C3) | An addition first fills what the item is below zero by, weight and pieces: −5 g then +10 g is 5 g to sell, −1 piece then +2 is 1. The last-piece rule reads the item's balance. Selling the one piece left takes the whole 5 g; selling two pieces of 8 g leaves −3 g, not −5 g. | Scrap is unchanged (no pieces, no last-piece rule). |
 | 9 The ledger's «إجراءات سريعة» (C8) | Checked, not changed: «مصروف», «بيع كسر», «تحويل نقدية», «تحويل الكسر إلى مخزون», «ملاحظات اليوم», then «الفواتير المعلقة» and «تقفيل اليومية». Nothing from «الجرد الفوري» is there. A test holds the list for the owner, a partner by grant, and an employee. | Found and left as it is: «تحويل الكسر إلى مخزون» is not offered while no scrap karat is above zero, although the move itself may go below zero since 2026-11-24. The developer decides. |
 | 10 Paying a trader (C4) | A trader's account has «تسديد»: «الكسر» by karat (18 and 21, «عيارات أخرى» for 24, 22 and 14), «الأصناف» with the fields of his weight form (and bullion and coins by count), and «النقدية» by method. Always a deduction, reviewed before it is saved, one operation on the server. What he pays from may go below zero. The weight comes off what the shop owes that trader in weight and off «وزنة التجار»; the money off what it owes him in money. | Readings to confirm: another karat counted as weight × karat ÷ 21 (question 5), bullion and coins offered (6), money never pays weight (7), more than he is owed refused (8), not a line of the daily ledger (9). Nothing else on «الحسابات» changed. |
@@ -90,4 +90,6 @@ Screens, from captures and not from a device: the message «يوجد رصيد ب
 
 Not run: the emulator or a phone; the admin gates (the admin was not touched); any release build; nothing was deployed outside development. The full test run rewrites the old invoice images under `docs/reviews/invoice-branding-2026-10-21/pdf/`; they were modified in the working tree before this work started and were restored to the committed files at the end.
 
-Questions prepared for him, not sent: [owner-questions-2026-11-27.ar.md](owner-questions-2026-11-27.ar.md).
+Added on 2026-11-28 by the developer's decisions: migrations `20261128100000_trader_weight_bought_for_money` and `20261128100100_open_day_for_inventory` on development after a run in a batch that rolled back; `owner_answers_2026_11_27_hosted.sql` again `RESULT ok`; the app's closed-day forms with `closed_day_buttons_test.dart` and captures; full `flutter test` 2,269 passed.
+
+Questions prepared for him, not sent: [owner-questions-2026-11-27.ar.md](owner-questions-2026-11-27.ar.md). Questions 2 and 3 were taken out of it on 2026-11-28; the other numbers are kept.

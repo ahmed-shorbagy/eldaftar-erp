@@ -180,6 +180,7 @@ class HttpOpeningGateway
         ClosingDelegationGateway,
         ClosingObservationGateway,
         ClosingBelowZeroGateway,
+        InventoryDayOpener,
         InvoiceDispatchGateway,
         PurchaseSettlementGateway,
         CashTransferGateway,
@@ -882,6 +883,14 @@ class HttpOpeningGateway
     required String callerUserId,
     required String idempotencyKey,
   }) => _financialCommand(callerUserId, 'open_daily_ledger_day', {
+    'p_idempotency_key': idempotencyKey,
+  });
+
+  @override
+  Future<FinancialCommandResult> openDayForInventory({
+    required String callerUserId,
+    required String idempotencyKey,
+  }) => _financialCommand(callerUserId, 'open_day_for_inventory_v1', {
     'p_idempotency_key': idempotencyKey,
   });
 

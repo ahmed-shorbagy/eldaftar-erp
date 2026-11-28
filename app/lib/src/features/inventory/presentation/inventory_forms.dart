@@ -30,6 +30,7 @@ class InventoryFormScope {
     required this.reloadDay,
     this.gateway,
     this.onConfirmed,
+    this.openDay,
   });
 
   final InventoryCommandFlow flow;
@@ -40,6 +41,9 @@ class InventoryFormScope {
   final DayAnchor? day;
   final Future<DayAnchor?> Function() reloadDay;
   final VoidCallback? onConfirmed;
+
+  /// Opens a new business day when none is open; see [CommandHost.openDay].
+  final Future<DayAnchor?> Function()? openDay;
 }
 
 class InventoryReceiptForm extends StatefulWidget {
