@@ -358,6 +358,18 @@ begin
   v_op := pg_temp.trade(
     'd3300000-0000-4000-8000-000000000027', 'sale', 'موظف', '01200001111'
   );
+  -- An employee sees the daily ledger only (ADR 0053) and the customer rows
+  -- need the customers page (ADR 0055), so he does not see the customer his
+  -- own sale saved. The owner does, recorded under the employee.
+  perform set_config('app.required_shop_permission', '', true);
+  if exists (
+    select 1 from public.customers as customer
+    join public.customer_phones as phone on phone.customer_id = customer.id
+    where phone.normalized_number = '+201200001111'
+  ) then
+    raise exception 'employee_reads_customer_rows';
+  end if;
+  perform set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000001', true);
   select customer.id into v_customer
   from public.customers as customer
   join public.customer_phones as phone on phone.customer_id = customer.id
@@ -367,8 +379,7 @@ begin
   ) is distinct from 'd1100000-0000-4000-8000-000000000002' then
     raise exception 'employee_sale_did_not_create_customer';
   end if;
-  -- Clear the sale grant GUC so customer reads stay owner-only.
-  perform set_config('app.required_shop_permission', '', true);
+  perform set_config('request.jwt.claim.sub', 'd1100000-0000-4000-8000-000000000002', true);
   begin
     perform public.get_customer_list_v3('', 'name', 'active', 20, null);
     raise exception 'employee_list_allowed';

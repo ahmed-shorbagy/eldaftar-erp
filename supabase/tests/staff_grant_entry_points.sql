@@ -185,15 +185,17 @@ begin
   v_r := pg_temp.call_as(v_seller, format('select public.get_ledger_operation_page_v2(%L::uuid, null, null, 100)::text', v_day));
   if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_operation_page %', left(v_r, 200); end if;
 
-  -- Invoices: invoice_send grant, employee limited to own sales.
+  -- Invoices: invoice_send grant. An employee holds sale and purchase only
+  -- (ADR 0053), so his invoice_send row no longer counts: every invoice call
+  -- is refused, for his own sales too.
   v_r := pg_temp.call_as(v_seller, format('select public.get_invoice_dispatch_state(%L::uuid)::text', v_seller_sale));
-  if v_r like 'ERROR%' then raise exception 'employee_own_dispatch %', v_r; end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_own_dispatch %', v_r; end if;
   v_r := pg_temp.call_as(v_seller, format('select public.get_invoice_brand_source_v1(%L::uuid)::text', v_seller_sale));
-  if v_r like 'ERROR%' then raise exception 'employee_own_brand_source %', v_r; end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_own_brand_source %', v_r; end if;
   v_r := pg_temp.call_as(v_seller, format('select public.get_invoice_presentations_v1(%L::uuid)::text', v_seller_sale));
-  if v_r like 'ERROR%' then raise exception 'employee_own_presentations %', v_r; end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_own_presentations %', v_r; end if;
   v_r := pg_temp.call_as(v_seller, 'select public.get_invoice_appearance_v1()::text');
-  if v_r like 'ERROR%' then raise exception 'employee_appearance %', v_r; end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_appearance %', v_r; end if;
   v_r := pg_temp.call_as(v_seller, format('select public.get_invoice_dispatch_state(%L::uuid)::text', v_owner_sale));
   if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_other_dispatch %', v_r; end if;
   v_r := pg_temp.call_as(v_seller, format('select public.get_invoice_message_source_v1(%L::uuid)::text', v_owner_sale));
@@ -209,21 +211,16 @@ begin
   if v_r like 'ERROR%' then raise exception 'partner_presentations %', v_r; end if;
 
   v_r := pg_temp.call_as(v_seller, 'select public.get_pending_invoice_sends(null)::text');
-  if v_r like 'ERROR%'
-    or jsonb_array_length(v_r::jsonb -> 'items') <> 2
-    or exists (
-      select 1 from jsonb_array_elements(v_r::jsonb -> 'items') as item
-      join public.financial_operations as operation on operation.id = (item ->> 'operation_id')::uuid
-      where operation.actor_user_id is distinct from v_seller
-    ) then
-    raise exception 'employee_pending_scope %', v_r;
-  end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_pending_scope %', v_r; end if;
   v_r := pg_temp.call_as(v_owner, 'select public.get_pending_invoice_sends(null)::text');
   if v_r like 'ERROR%' or jsonb_array_length(v_r::jsonb -> 'items') <> 3 then
     raise exception 'owner_pending %', v_r;
   end if;
   v_r := pg_temp.call_as(v_seller, format('select public.confirm_invoice_whatsapp_send(%L::uuid, gen_random_uuid())::text', v_seller_sale));
-  if (v_r::jsonb ->> 'ok') is distinct from 'true' then raise exception 'employee_own_confirm %', v_r; end if;
+  if v_r is distinct from 'ERROR forbidden' then raise exception 'employee_own_confirm %', v_r; end if;
+  -- A partner holding invoice_send confirms the send of the employee's sale.
+  v_r := pg_temp.call_as(v_partner, format('select public.confirm_invoice_whatsapp_send(%L::uuid, gen_random_uuid())::text', v_seller_sale));
+  if v_r like 'ERROR%' or (v_r::jsonb ->> 'ok') is distinct from 'true' then raise exception 'partner_confirm %', v_r; end if;
 
   -- Owner-only stays owner-only.
   v_r := pg_temp.call_as(v_partner, 'select public.list_shop_payment_methods_v1()::text');
