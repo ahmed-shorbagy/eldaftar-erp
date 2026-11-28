@@ -20,6 +20,7 @@ if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
   process.exit(2)
 }
 
+const failed = []
 for (const name of [
   'identity_rls.sql',
   'identity_commands.sql',
@@ -75,5 +76,12 @@ for (const name of [
     console.error('psql is required to run local identity tests.')
     process.exit(2)
   }
-  if (result.status !== 0) process.exit(result.status ?? 1)
+  // Each file runs in its own transaction that rolls back, so a failure in one
+  // does not touch the next. Run them all and name every file that failed.
+  if (result.status !== 0) failed.push(name)
+}
+
+if (failed.length > 0) {
+  console.error(`Failed (${failed.length}): ${failed.join(', ')}`)
+  process.exit(1)
 }

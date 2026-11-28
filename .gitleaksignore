@@ -1,0 +1,9 @@
+# Findings of the history scan that are not secrets (checked 2026-11-28).
+# Four are SHA-256 digests of row counts in a preservation record, under
+# names containing "auth"; one is prose ("every allowed token, escaped/...").
+# Format: commit:file:rule:line.
+328d578da4a6bdb0079e46d926a9541389be6657:docs/reviews/invoice-messaging-2026-10-18/independent-validation.md:generic-api-key:25
+328d578da4a6bdb0079e46d926a9541389be6657:docs/reviews/invoice-messaging-2026-10-18/hosted-preservation-2026-10-19.json:generic-api-key:814
+328d578da4a6bdb0079e46d926a9541389be6657:docs/reviews/invoice-messaging-2026-10-18/hosted-preservation-2026-10-19.json:generic-api-key:820
+328d578da4a6bdb0079e46d926a9541389be6657:docs/reviews/invoice-messaging-2026-10-18/hosted-preservation-2026-10-19.json:generic-api-key:830
+328d578da4a6bdb0079e46d926a9541389be6657:docs/reviews/invoice-messaging-2026-10-18/hosted-preservation-2026-10-19.json:generic-api-key:836
