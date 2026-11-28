@@ -38,8 +38,11 @@ void main() {
     await (FontLoader(
       'Cairo',
     )..addFont(Future<ByteData>.value(ByteData.sublistView(font)))).load();
+    final sdk = Platform.resolvedExecutable
+        .split(RegExp(r'[/\\]bin[/\\]cache[/\\]'))
+        .first;
     final icons = await File(
-      r'C:\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf',
+      '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     ).readAsBytes();
     await (FontLoader(
       'MaterialIcons',

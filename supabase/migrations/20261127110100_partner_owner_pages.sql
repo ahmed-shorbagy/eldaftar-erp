@@ -29,7 +29,7 @@
 
 begin;
 
-create function pg_temp.patch_fn(
+create or replace function pg_temp.patch_fn(
   p_fn regprocedure, p_old text, p_new text, p_expected integer
 ) returns void language plpgsql as $patch$
 declare
@@ -53,7 +53,7 @@ $patch$;
 -- The ADR 0055 wrapper: renames the function to <name>_before_owner_page and
 -- puts in its place one with the same signature that declares the page and
 -- restores the previous declaration when it returns.
-create function pg_temp.page_wrap(p_fn regprocedure, p_grants text[])
+create or replace function pg_temp.page_wrap(p_fn regprocedure, p_grants text[])
 returns void language plpgsql as $wrap$
 declare
   v_name text;

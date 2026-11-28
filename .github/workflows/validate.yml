@@ -59,6 +59,11 @@ jobs:
         working-directory: app
       - run: flutter analyze
         working-directory: app
+      # The invoice PDF tests read the rendered pages through PDFium.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pypdfium2==5.14.0
       - run: flutter test
         working-directory: app
       - run: flutter build apk
@@ -89,4 +94,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan committed history
-        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo
+        # --verbose names each finding (rule, file, line, commit); --redact
+        # keeps the matched value out of the log.
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git --verbose --redact /repo

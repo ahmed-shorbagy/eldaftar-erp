@@ -15,7 +15,7 @@
 
 begin;
 
-create function pg_temp.patch_fn(
+create or replace function pg_temp.patch_fn(
   p_fn regprocedure, p_old text, p_new text, p_expected integer
 ) returns void language plpgsql as $patch$
 declare
