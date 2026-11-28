@@ -13,12 +13,17 @@ class ShopStaffScreen extends StatefulWidget {
     required this.userId,
     required this.shopId,
     required this.canWrite,
+    this.viewer,
   });
 
   final ShopStaffGateway gateway;
   final String userId;
   final String shopId;
   final bool Function() canWrite;
+
+  /// Who manages the staff: the owner, or a partner holding
+  /// «الموظفون والصلاحيات» (ADR 0056 decision 5). Null is the owner.
+  final ShopAccount? viewer;
 
   @override
   State<ShopStaffScreen> createState() => _ShopStaffScreenState();
@@ -50,7 +55,50 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
     ShopPermission.repairs: 'المرمات',
     ShopPermission.dailyNotes: 'الملاحظات',
     ShopPermission.auditTrail: 'سجل العمليات',
+    // ADR 0056: his words «التعديل أو المسح للعمليات» (C5), and the owner's
+    // pages as the app names them.
+    ShopPermission.tradeChange: 'تعديل أو مسح العمليات',
+    ShopPermission.dayClose: 'تقفيل اليومية وفريق عد التقفيل',
+    ShopPermission.staff: 'الموظفون والصلاحيات',
+    ShopPermission.shopProfile: 'بيانات المتجر',
+    ShopPermission.shopLogo: 'لوجو المحل',
+    ShopPermission.paymentMethods: 'وسائل الدفع',
+    ShopPermission.invoiceAppearance: 'مظهر الفاتورة',
+    ShopPermission.invoiceMessage: 'رسالة الفاتورة',
+    ShopPermission.subscription: 'تجديد الاشتراك',
+    ShopPermission.broadcasts: 'الرسائل',
+    ShopPermission.support: 'تواصل مع الدعم',
   };
+
+  /// The grants listed with the six: «تعديل أو مسح العمليات» follows them.
+  static const _grantGroup = {
+    ...kLedgerShopPermissions,
+    ShopPermission.tradeChange,
+  };
+
+  /// The pages: the six of ADR 0055, then the owner's own (ADR 0056).
+  static const _pageGroup = {...kShopPagePermissions, ...kOwnerPagePermissions};
+
+  bool get _viewerIsOwner => widget.viewer == null || widget.viewer!.isOwner;
+
+  /// What the viewer may give or take: the owner everything; a partner what he
+  /// holds himself, never «الموظفون والصلاحيات» (guards 3 and 4). The server
+  /// checks the same.
+  bool _mayChange(ShopPermission permission) =>
+      _viewerIsOwner ||
+      (permission != ShopPermission.staff &&
+          widget.viewer!.hasPermission(permission));
+
+  /// A partner never changes himself (guard 2).
+  bool _isSelf(ShopStaffMember member) => member.userId == widget.userId;
+
+  /// A partner revokes a member only when he could take every grant that
+  /// member holds.
+  bool _mayRevoke(ShopStaffMember member) =>
+      !_isSelf(member) &&
+      member.grants
+          .intersection(grantablePermissions(member.role))
+          .every(_mayChange);
 
   /// The grant tiles for [role]: the six grants, then «الصفحات» for a partner.
   List<Widget> _grantTiles({
@@ -64,20 +112,29 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
       key: Key('shop-staff-grant-${shopPermissionToApi(permission)}'),
       value: selected.contains(permission),
       title: Text(_labels[permission]!),
-      onChanged: enabled
+      onChanged: enabled && _mayChange(permission)
           ? (value) => onChanged(permission, value == true)
           : null,
     );
     final pages = [
       for (final permission in ShopPermission.values)
-        if (kShopPagePermissions.contains(permission) &&
-            allowed.contains(permission))
+        if (_pageGroup.contains(permission) && allowed.contains(permission))
           tile(permission),
     ];
     return [
+      if (!_viewerIsOwner)
+        Padding(
+          key: const Key('shop-staff-partner-note'),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
+          child: Text(
+            'الصلاحيات التي ليست عندك، و«الموظفون والصلاحيات»، يغيّرها صاحب المحل فقط.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
       for (final permission in ShopPermission.values)
-        if (kLedgerShopPermissions.contains(permission) &&
-            allowed.contains(permission))
+        if (_grantGroup.contains(permission) && allowed.contains(permission))
           tile(permission),
       if (pages.isNotEmpty) ...[
         Padding(
@@ -98,14 +155,15 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
             member.grants.contains(permission))
           _labels[permission]!,
     ].join('، ');
-    final grants = labels(kLedgerShopPermissions);
-    final pages = labels(kShopPagePermissions);
+    final grants = labels(_grantGroup);
+    final pages = labels(_pageGroup);
     return pages.isEmpty ? grants : '$grants\nالصفحات: $pages';
   }
 
   @override
   void initState() {
     super.initState();
+    _selected.removeWhere((permission) => !_mayChange(permission));
     _refresh();
   }
 
@@ -178,9 +236,9 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
       _name.clear();
       _phone.clear();
       _password.clear();
-      final pages = selected.intersection(kShopPagePermissions);
+      final pages = selected.intersection(kExtraShopPermissions);
       var pagesSaved = true;
-      if (role == 'partner' && pages.isNotEmpty) {
+      if (pages.isNotEmpty) {
         try {
           await widget.gateway.setPages(
             userId: widget.userId,
@@ -210,14 +268,18 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
           ShopStaffFailure.identifierTaken => 'رقم الهاتف مستخدم مسبقًا.',
           ShopStaffFailure.staffLimit => 'وصلت إلى حد عدد الموظفين.',
           ShopStaffFailure.unauthorized => 'انتهت الجلسة. سجّل الدخول مجددًا.',
+          ShopStaffFailure.notHeld => _notHeldMessage,
           _ => 'تعذر إنشاء الموظف. حاول مجددًا.',
         };
       });
     }
   }
 
+  static const _notHeldMessage =
+      'لا يمكنك إعطاء أو سحب صلاحية ليست عندك، ولا «الموظفون والصلاحيات».';
+
   Future<void> _revoke(ShopStaffMember member) async {
-    if (_busy || !widget.canWrite()) return;
+    if (_busy || !widget.canWrite() || !_mayRevoke(member)) return;
     final ok = await showAppConfirm(
       context,
       title: 'إيقاف الموظف؟',
@@ -241,17 +303,20 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
         _message = 'تم إيقاف الموظف.';
       });
       await _refresh();
-    } on ShopStaffException {
+    } on ShopStaffException catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _error = true;
-        _message = 'تعذر إيقاف الموظف.';
+        _message = error.failure == ShopStaffFailure.notHeld
+            ? _notHeldMessage
+            : 'تعذر إيقاف الموظف.';
       });
     }
   }
 
   Future<void> _editGrants(ShopStaffMember member) async {
+    if (_isSelf(member)) return;
     final draft = member.grants.intersection(grantablePermissions(member.role));
     final saved = await showDialog<Set<ShopPermission>>(
       context: context,
@@ -300,12 +365,17 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
         memberUserId: member.userId,
         grants: saved.intersection(kLedgerShopPermissions),
       );
-      if (member.role == 'partner') {
+      final extras = saved.intersection(kExtraShopPermissions);
+      if (member.role == 'partner' ||
+          !_sameSet(
+            extras,
+            member.grants.intersection(kExtraShopPermissions),
+          )) {
         await widget.gateway.setPages(
           userId: widget.userId,
           key: newIdempotencyKey(),
           memberUserId: member.userId,
-          pages: saved.intersection(kShopPagePermissions),
+          pages: extras,
         );
       }
       if (!mounted) return;
@@ -315,15 +385,20 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
         _message = 'تم تحديث الصلاحيات.';
       });
       await _refresh();
-    } on ShopStaffException {
+    } on ShopStaffException catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _error = true;
-        _message = 'تعذر تحديث الصلاحيات.';
+        _message = error.failure == ShopStaffFailure.notHeld
+            ? _notHeldMessage
+            : 'تعذر تحديث الصلاحيات.';
       });
     }
   }
+
+  static bool _sameSet(Set<ShopPermission> a, Set<ShopPermission> b) =>
+      a.length == b.length && a.containsAll(b);
 
   @override
   Widget build(BuildContext context) {
@@ -430,7 +505,11 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
                         for (final member in _directory!.members)
                           Card(
                             child: ListTile(
-                              title: Text(member.displayName),
+                              title: Text(
+                                _isSelf(member)
+                                    ? '${member.displayName} (أنت)'
+                                    : member.displayName,
+                              ),
                               subtitle: Text(
                                 '${member.role == 'partner' ? 'شريك' : 'موظف'}'
                                 '${member.phone == null ? '' : ' · ${member.phone}'}'
@@ -442,14 +521,20 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
                                 children: [
                                   IconButton(
                                     tooltip: 'الصلاحيات',
-                                    onPressed: _busy || !widget.canWrite()
+                                    onPressed:
+                                        _busy ||
+                                            !widget.canWrite() ||
+                                            _isSelf(member)
                                         ? null
                                         : () => _editGrants(member),
                                     icon: const Icon(Icons.tune),
                                   ),
                                   IconButton(
                                     tooltip: 'إيقاف',
-                                    onPressed: _busy || !widget.canWrite()
+                                    onPressed:
+                                        _busy ||
+                                            !widget.canWrite() ||
+                                            !_mayRevoke(member)
                                         ? null
                                         : () => _revoke(member),
                                     icon: const Icon(Icons.person_off_outlined),

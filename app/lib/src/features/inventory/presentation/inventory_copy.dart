@@ -42,6 +42,10 @@ String inventoryIssueCopy(InventoryIssueCode code) => switch (code) {
   InventoryIssueCode.nameRequired => 'اكتب اسم الصنف قبل المراجعة.',
   InventoryIssueCode.weightRequired => 'اكتب الوزن قبل المراجعة.',
   InventoryIssueCode.countRequired => 'اكتب الكمية قبل المراجعة.',
+  InventoryIssueCode.traderWeightExceeded =>
+    'الوزن المُدخل أكبر من وزنة التاجر المتبقية له.',
+  InventoryIssueCode.traderMoneyExceeded =>
+    'المبلغ المُدخل أكبر من النقدية المتبقية للتاجر.',
 };
 
 String inventoryFailureCopy(String code) {
@@ -67,6 +71,12 @@ String inventoryFailureCopy(String code) {
   }
   if (code == 'item_has_stock') {
     return inventoryIssueCopy(InventoryIssueCode.itemHasStock);
+  }
+  if (code == 'trader_weight_exceeded') {
+    return inventoryIssueCopy(InventoryIssueCode.traderWeightExceeded);
+  }
+  if (code == 'trader_money_exceeded') {
+    return inventoryIssueCopy(InventoryIssueCode.traderMoneyExceeded);
   }
   if (code == 'other_pending') {
     return 'توجد عملية مالية معلّقة. أكمل التحقق قبل عملية جديدة.';

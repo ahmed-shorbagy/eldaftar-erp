@@ -271,12 +271,14 @@ void main() {
       expect(shopPageFromApi('a_later_page'), isNull);
     });
 
-    test('«الملاحظات» follows its page; images stay the owner\'s', () {
+    test('«الملاحظات» follows its page, images too', () {
       final partner = LedgerControlAccess.of(
         _shop('partner', {ShopPermission.sale, ShopPermission.dailyNotes}),
       );
       expect(partner.dailyNotes, isTrue);
-      expect(partner.noteImages, isFalse);
+      // Since ADR 0056 decision 5 r2-media signs note images for a partner
+      // given «الملاحظات».
+      expect(partner.noteImages, isTrue);
       expect(partner.closeDay, isFalse);
       final without = LedgerControlAccess.of(
         _shop('partner', {ShopPermission.sale}),

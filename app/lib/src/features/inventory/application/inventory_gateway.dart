@@ -63,6 +63,7 @@ final class InventoryTotals {
     this.buckets, {
     BigInt? originalHeldMilligrams,
     this.traderReceived,
+    this.traderWeight,
     this.denominationRows = const [],
     this.coinRows = const [],
   }) : originalHeldMilligrams = originalHeldMilligrams ?? BigInt.zero;
@@ -74,6 +75,24 @@ final class InventoryTotals {
   /// «الوزنة اللي أنا مستلمها من التجار»). Null from a server that does not
   /// send it yet.
   final List<({int karat, BigInt milligrams})>? traderReceived;
+
+  /// The weight taken from traders and not paid back, by karat (owner answer
+  /// of 2026-11-27: «أخدت من الحاج حسين 100 جرام وسددتله 50 جرام، المفروض
+  /// بقى وزنة التجار تقل 50 جرام»). The receipts minus what was paid back on
+  /// the weight owed for them. Null from a server that does not send it yet.
+  final List<({int karat, BigInt milligrams})>? traderWeight;
+
+  /// What the card «وزنة التجار» shows, by karat: what was taken from traders
+  /// and not paid back. A server that does not send it yet leaves what was
+  /// received, and an older one the weight the shop still holds for them.
+  List<({int karat, BigInt milligrams})> get traderCardWeights =>
+      traderWeight ??
+      traderReceived ??
+      [
+        for (final bucket in buckets)
+          if (bucket.quantities.heldMilligrams > BigInt.zero)
+            (karat: bucket.karat, milligrams: bucket.quantities.heldMilligrams),
+      ];
   final List<InventoryDenominationRow> denominationRows;
   final List<InventoryCoinRow> coinRows;
 }

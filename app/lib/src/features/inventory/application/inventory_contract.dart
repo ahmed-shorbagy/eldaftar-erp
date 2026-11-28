@@ -12,6 +12,7 @@ const inventoryRpcs = <String, String>{
   'receipt_manual_allocation': 'post_receipt_manual_allocation_v1',
   'gold_obligation_acquisition': 'post_gold_obligation_acquisition_v1',
   'gold_obligation_settlement': 'post_gold_obligation_settlement_v1',
+  'trader_payment': 'post_trader_payment_v1',
   'product': 'save_inventory_product_v1',
   'bullion_denomination': 'save_bullion_denomination_v1',
   'coin_type': 'save_coin_type_v1',

@@ -52,6 +52,7 @@ import '../application/financial_gateway.dart';
 import '../application/idempotency_key.dart';
 import '../application/pending_financial_command.dart';
 import '../application/opening_gateway.dart';
+import '../domain/closing_below_zero.dart';
 import '../domain/financial_draft.dart';
 import 'daily_ledger_codec.dart';
 import '../application/ledger_date_gateway.dart';
@@ -101,9 +102,12 @@ const _errorCodes = <String>{
   'day_not_closed',
   'stale_day',
   'count_mismatch',
+  'below_zero_changed',
   'journal_imbalance',
   'already_settled',
   'settlement_exceeds_obligation',
+  'trader_weight_exceeded',
+  'trader_money_exceeded',
   'not_found',
   'note_deleted',
   'already_allocated',
@@ -175,6 +179,7 @@ class HttpOpeningGateway
         FinancialGateway,
         ClosingDelegationGateway,
         ClosingObservationGateway,
+        ClosingBelowZeroGateway,
         InvoiceDispatchGateway,
         PurchaseSettlementGateway,
         CashTransferGateway,
@@ -413,6 +418,54 @@ class HttpOpeningGateway
   });
 
   @override
+  Future<FinancialCommandResult> closeFromStaffCountSkipping({
+    required String userId,
+    required String key,
+    required String taskId,
+    required Map<String, Object?> cash,
+    required Map<String, Object?> belowZero,
+  }) => _financialCommand(userId, 'close_daily_ledger_from_staff_v2', {
+    'p_key': key,
+    'p_task_id': taskId,
+    'p_cash': cash,
+    'p_below_zero': belowZero,
+  });
+
+  @override
+  Future<ClosingBelowZero?> closingBelowZero({
+    required String callerUserId,
+  }) async {
+    try {
+      final response = await _post(
+        callerUserId,
+        'get_closing_below_zero_v1',
+        const {},
+      );
+      if (response.statusCode >= 400) return null;
+      final value = jsonDecode(response.body);
+      if (value is! Map || value['ok'] != true) return null;
+      return ClosingBelowZero.parse(value['below_zero']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<FinancialCommandResult> closeDaySkipping({
+    required String callerUserId,
+    required String idempotencyKey,
+    required FinancialDayState expected,
+    required Map<String, Object?> counted,
+    required Map<String, Object?> belowZero,
+  }) => _financialCommand(callerUserId, 'close_daily_ledger_day_v3', {
+    'p_idempotency_key': idempotencyKey,
+    'p_day_id': expected.dayId,
+    'p_expected_version': expected.dayVersion,
+    'p_counts': counted,
+    'p_below_zero': belowZero,
+  });
+
+  @override
   Future<ConfirmResult> confirm({
     required String callerUserId,
     required String idempotencyKey,
@@ -556,12 +609,18 @@ class HttpOpeningGateway
       'purchase' ||
       'expense' ||
       'scrap_sale' => 'post_daily_ledger_trade',
+      // A close that skipped balances below zero carries the list he saw.
       'close_day' =>
-        command.body['p_counts'] is Map &&
-                (command.body['p_counts'] as Map)['version'] == 2
+        command.body['p_below_zero'] is Map
+            ? 'close_daily_ledger_day_v3'
+            : command.body['p_counts'] is Map &&
+                  (command.body['p_counts'] as Map)['version'] == 2
             ? 'close_daily_ledger_day_v2'
             : 'close_daily_ledger_day',
-      'staff_close' => 'close_daily_ledger_from_staff_v1',
+      'staff_close' =>
+        command.body['p_below_zero'] is Map
+            ? 'close_daily_ledger_from_staff_v2'
+            : 'close_daily_ledger_from_staff_v1',
       'open_day' => 'open_daily_ledger_day',
       'purchase_settlement' => 'settle_purchase_cash_payable',
       'cash_transfer' => 'post_daily_ledger_cash_transfer',

@@ -97,6 +97,7 @@ InventoryTotals parseInventoryTotals(Object? raw) {
   final denominationRaw = json['denomination_rows'];
   final coinRaw = json['coin_rows'];
   final receivedRaw = json['trader_received'];
+  final weightRaw = json['trader_weight'];
   return InventoryTotals(
     [
       for (final item in json['buckets'] as List)
@@ -120,6 +121,17 @@ InventoryTotals parseInventoryTotals(Object? raw) {
               (
                 karat: _karat(_map(item)['karat']),
                 milligrams: _positive(_map(item)['milligrams']),
+              ),
+          ]
+        : null,
+    // Signed: a weight owed in another karat than it was received in can
+    // leave one karat below zero while the figure as 21 is right.
+    traderWeight: weightRaw is List
+        ? [
+            for (final item in weightRaw)
+              (
+                karat: _karat(_map(item)['karat']),
+                milligrams: _signed(_map(item)['milligrams']),
               ),
           ]
         : null,

@@ -28,9 +28,14 @@ class LedgerControlAccess {
   bool get scrapToStock =>
       _shop.hasPermission(ShopPermission.inventory) && !_shop.isEmployee;
 
-  /// Opening and closing the financial day stay with the owner.
-  bool get openDay => _shop.isOwner;
-  bool get closeDay => _shop.isOwner;
+  /// Opening and closing the financial day: the owner, or a partner given
+  /// «تقفيل اليومية» (ADR 0056 decision 5).
+  bool get openDay => _shop.hasPermission(ShopPermission.dayClose);
+  bool get closeDay => _shop.hasPermission(ShopPermission.dayClose);
+
+  /// Editing or deleting an operation of [kind]: «تعديل أو مسح العمليات» and
+  /// the kind's grant (ADR 0056 decision 4). Notes stay the owner's.
+  bool changeOperation(String kind) => _shop.canChangeOperation(kind);
 
   bool get pendingInvoices => _shop.hasPermission(ShopPermission.invoiceSend);
   bool get sendInvoice => _shop.hasPermission(ShopPermission.invoiceSend);
@@ -39,8 +44,9 @@ class LedgerControlAccess {
   /// «الملاحظات»: the owner, or a partner given the page (ADR 0055).
   bool get dailyNotes => _shop.hasPermission(ShopPermission.dailyNotes);
 
-  /// Note images go through `r2-media`, which signs for the owner only.
-  bool get noteImages => _shop.isOwner;
+  /// Note images go through `r2-media`, which signs for the owner and for a
+  /// partner given «الملاحظات» (ADR 0056 decision 5).
+  bool get noteImages => _shop.hasPermission(ShopPermission.dailyNotes);
 
   /// Employees see their own operations and totals, never the shop's cash.
   bool get hidesShopBalances => _shop.isEmployee;

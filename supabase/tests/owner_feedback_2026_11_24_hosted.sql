@@ -62,6 +62,14 @@ create function pg_temp.piece(p_rows text, p_label text) returns text language s
     where cell ->> 'label' = p_label), 'none');
 $fn$;
 
+-- One cell of the item table: 'milligrams/count', '0/0' when absent.
+create function pg_temp.cell(p_name text, p_karat integer) returns text language sql as $fn$
+  select coalesce((
+    select (cell ->> 'milligrams') || '/' || (cell ->> 'count')
+    from pg_catalog.jsonb_array_elements(public.get_inventory_item_grid_v1() -> 'rows') as cell
+    where cell ->> 'item_name' = p_name and (cell ->> 'karat')::int = p_karat), '0/0');
+$fn$;
+
 create function pg_temp.trade_payload(
   p_kind text, p_category text, p_karat integer, p_mg bigint, p_count bigint, p_name text
 ) returns jsonb language sql as $fn$
@@ -148,6 +156,7 @@ declare
   v_new jsonb;
   v_debt jsonb;
   v_amount bigint;
+  v_mg bigint;
   v_counts jsonb;
   v_v2 jsonb;
   v_sale_payload jsonb := '{"version":1,"kind":"sale","total_piastres":"300000","tenders":[{"method":"card","piastres":"300000"}],"items":[{"category":"worked_jewelry","karat":18,"milligrams":"1000","count":"1","item_name":"خواتم","line_price_piastres":null}],"description":"","customer_name":"","customer_phone":"","note":""}';
@@ -498,6 +507,55 @@ begin
   perform pg_temp.expect('sale deleted', v_r ->> 'ok', 'true');
   perform private.assert_shop_lots(v_shop);
 
+  -- 5b. His own examples (voice notes 1 and 10 of 2026-11-24, A6 of
+  --     2026-11-25): a 1.5 g ring of 18 sold for 10,000 with none in stock,
+  --     a 1.5 g ring bought into «الكسر» with too little cash, and an expense
+  --     with the cash already below zero. «أقفال» was added above and holds
+  --     nothing.
+  v_old := pg_temp.cell('أقفال', 18);
+  perform pg_temp.expect('«أقفال» 18 starts empty', v_old, '0/0');
+  select amount into v_amount from public.ledger_account_balances
+  where shop_id = v_shop and account_kind = 'cash_method' and method_code = 'cash';
+  perform public.post_daily_ledger_trade(gen_random_uuid(), jsonb_build_object(
+    'version', 1, 'kind', 'sale', 'total_piastres', '1000000',
+    'tenders', '[{"method":"cash","piastres":"1000000"}]'::jsonb,
+    'items', jsonb_build_array(jsonb_build_object('category', 'worked_jewelry', 'karat', 18,
+      'milligrams', '1500', 'count', '1', 'item_name', 'أقفال', 'line_price_piastres', null)),
+    'description', '', 'customer_name', '', 'customer_phone', '', 'note', ''));
+  perform pg_temp.flush();
+  perform pg_temp.expect('the sale takes the item below zero', pg_temp.cell('أقفال', 18), '-1500/-1');
+  perform pg_temp.expect('the sale adds the cash',
+    (select amount from public.ledger_account_balances
+      where shop_id = v_shop and account_kind = 'cash_method' and method_code = 'cash')::text,
+    (v_amount + 1000000)::text);
+  select amount into v_amount from public.ledger_account_balances
+  where shop_id = v_shop and account_kind = 'cash_method' and method_code = 'cash';
+  select coalesce(sum(amount), 0) into v_mg from public.ledger_account_balances
+  where shop_id = v_shop and account_kind = 'scrap_metal' and karat = 18;
+  perform public.post_daily_ledger_trade(gen_random_uuid(), jsonb_build_object(
+    'version', 1, 'kind', 'purchase', 'total_piastres', (v_amount + 100000)::text,
+    'tenders', jsonb_build_array(jsonb_build_object('method', 'cash', 'piastres', (v_amount + 100000)::text)),
+    'items', jsonb_build_array(jsonb_build_object('category', 'scrap', 'karat', 18,
+      'milligrams', '1500', 'count', null, 'item_name', 'خواتم', 'line_price_piastres', null)),
+    'description', '', 'customer_name', '', 'customer_phone', '', 'note', ''));
+  perform pg_temp.flush();
+  perform pg_temp.expect('the purchase takes the cash below zero',
+    (select amount from public.ledger_account_balances
+      where shop_id = v_shop and account_kind = 'cash_method' and method_code = 'cash')::text,
+    '-100000');
+  perform pg_temp.expect('the purchase adds to «الكسر» 18',
+    (select coalesce(sum(amount), 0) from public.ledger_account_balances
+      where shop_id = v_shop and account_kind = 'scrap_metal' and karat = 18)::text,
+    (v_mg + 1500)::text);
+  perform public.post_daily_ledger_trade(gen_random_uuid(),
+    '{"version":1,"kind":"expense","total_piastres":"100000","tenders":[{"method":"cash","piastres":"100000"}],"items":[],"description":"مصروف اختبار","customer_name":"","customer_phone":"","note":""}'::jsonb);
+  perform pg_temp.flush();
+  perform pg_temp.expect('the expense goes further below zero',
+    (select amount from public.ledger_account_balances
+      where shop_id = v_shop and account_kind = 'cash_method' and method_code = 'cash')::text,
+    '-200000');
+  perform private.assert_shop_lots(v_shop);
+
   -- 6. Closing: a count of zero against a book below zero does not close.
   v_state := public.get_daily_ledger_day_state();
   v_counts := v_state -> 'counts';
@@ -539,6 +597,6 @@ begin
     'forbidden');
   reset role;
 
-  raise exception 'RESULT ok: items, balances below zero, bullion and coins by item, the trail words, closing and access';
+  raise exception 'RESULT ok: items, his sale, purchase and expense examples, balances below zero, bullion and coins by item, the trail words, closing and access';
 end;
 $check$;

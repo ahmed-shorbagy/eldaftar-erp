@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import {
   type FetchedObject,
   handleR2Media,
+  mediaCaller,
   mimeMatches,
   type R2MediaPorts,
   type RecordInput,
@@ -425,4 +426,85 @@ Deno.test("bad mime is rejected", async () => {
     ports(),
   );
   assertEquals(response.status, 400);
+});
+
+// ADR 0056 decision 5: a partner signs for the kind whose page he holds.
+Deno.test("the owner signs every kind", () => {
+  const rows = [{ shop_id: shop, member_role: "owner", grants: [], pages: [] }];
+  for (
+    const kind of ["shop_image", "invoice_logo", "note_image", "report_pdf"] as const
+  ) {
+    assertEquals(mediaCaller(rows, kind, user), { shopId: shop, userId: user });
+  }
+});
+
+Deno.test("a partner signs only the kind whose page or grant he holds", () => {
+  const partner = (grants: string[], pages: string[]) => [
+    { shop_id: shop, member_role: "partner", grants, pages },
+  ];
+  const allowed = { shopId: shop, userId: user };
+  assertEquals(mediaCaller(partner([], ["shop_logo"]), "shop_image", user), allowed);
+  assertEquals(mediaCaller(partner([], ["shop_logo"]), "invoice_logo", user), null);
+  assertEquals(
+    mediaCaller(partner([], ["invoice_appearance"]), "invoice_logo", user),
+    allowed,
+  );
+  assertEquals(mediaCaller(partner([], ["daily_notes"]), "note_image", user), allowed);
+  assertEquals(mediaCaller(partner([], ["daily_notes"]), "report_pdf", user), null);
+  assertEquals(mediaCaller(partner(["reports"], []), "report_pdf", user), allowed);
+  assertEquals(mediaCaller(partner(["sale"], ["customers"]), "shop_image", user), null);
+});
+
+// A partner who sends invoices reads the logo printed on them, nothing more.
+Deno.test("a partner holding invoice send reads the invoice logo only", () => {
+  const sender = [
+    { shop_id: shop, member_role: "partner", grants: ["invoice_send"], pages: [] },
+  ];
+  const allowed = { shopId: shop, userId: user };
+  assertEquals(mediaCaller(sender, "invoice_logo", user, "read"), allowed);
+  assertEquals(mediaCaller(sender, "invoice_logo", user, "upload"), null);
+  assertEquals(mediaCaller(sender, "invoice_logo", user, "confirm"), null);
+  assertEquals(mediaCaller(sender, "invoice_logo", user), null);
+  for (const kind of ["shop_image", "note_image", "report_pdf"] as const) {
+    assertEquals(mediaCaller(sender, kind, user, "read"), null);
+  }
+  const seller = [
+    { shop_id: shop, member_role: "partner", grants: ["sale"], pages: [] },
+  ];
+  assertEquals(mediaCaller(seller, "invoice_logo", user, "read"), null);
+  const employee = [
+    { shop_id: shop, member_role: "employee", grants: ["invoice_send"], pages: [] },
+  ];
+  assertEquals(mediaCaller(employee, "invoice_logo", user, "read"), null);
+});
+
+Deno.test("an employee or an unknown row signs nothing", () => {
+  const employee = [{
+    shop_id: shop,
+    member_role: "employee",
+    grants: ["sale", "reports"],
+    pages: ["shop_logo", "daily_notes", "trade_change"],
+  }];
+  for (
+    const kind of ["shop_image", "invoice_logo", "note_image", "report_pdf"] as const
+  ) {
+    assertEquals(mediaCaller(employee, kind, user), null);
+  }
+  assertEquals(mediaCaller(null, "shop_image", user), null);
+  assertEquals(mediaCaller([{ member_role: "owner" }], "shop_image", user), null);
+});
+
+Deno.test("the handler asks for the caller of the requested kind", async () => {
+  let asked: string | undefined;
+  const response = await handleR2Media(
+    post({ kind: "note_image", op: "read", object_key: `note-image/${shop}/x` }),
+    ports({
+      owner: (_token, kind, op) => {
+        asked = `${kind}:${op}`;
+        return Promise.resolve(null);
+      },
+    }),
+  );
+  assertEquals(asked, "note_image:read");
+  assertEquals(response.status, 401);
 });

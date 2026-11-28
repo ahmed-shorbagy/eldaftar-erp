@@ -28,6 +28,8 @@ Every check ran in one block that rolls back, on a test shop with history, throu
 
 ## What closing a day does
 
+**Changed on 2026-11-27 by [ADR 0056](0056-owner-answers-2026-11-27.md) decision 1**, after the owner's answer: a message names each balance below zero, and «تخطي» closes the day with them as they are. What follows is how it stood until then, and still stands for an older build.
+
 Not redesigned; this is what it does today.
 
 - The server closes a day only when the count equals the book. A count of zero against a book below zero answers `count_mismatch` and the day stays open. A count that is itself below zero and equals the book is accepted by the server.
@@ -38,7 +40,7 @@ Not redesigned; this is what it does today.
 
 - The older builds' reads are not clamped. See decision 2.
 - A deduction by item goes through `inventory_removal` with a line that names the item and karat instead of a lot (migration `20261124100200_deduct_by_item`). A line that names a lot still cannot take more than that lot holds, on the server and in the app (`InventoryIssueCode.exceedsRemaining`); only the trader forms on «الحسابات» name a lot now.
-- **The last-piece rule beside a shortfall lot.** [ADR 0047](0047-owner-answers-2026-11-11.md) D1 takes an item's whole recorded weight when its last pieces are sold and records the difference as a stock adjustment. It looks at the item's ordinary lots only. An item can now hold an ordinary lot and a shortfall lot together, for example after a deduction below zero followed by an addition, or after a sale below zero is edited. A sale of exactly the pieces in the ordinary lots is then treated as the last pieces although the item's balance is something else. Seen in the hosted check: a sale of 5.00 g of an item the shop has none of, edited to 9.00 g, leaves the item at −5.00 g and records 4.00 g as a stock adjustment. Books and lots match; the question is which weight the owner expects. Not changed: it needs a decision on whether an addition should first fill the shortfall.
+- **The last-piece rule beside a shortfall lot.** [ADR 0047](0047-owner-answers-2026-11-11.md) D1 takes an item's whole recorded weight when its last pieces are sold and records the difference as a stock adjustment. It looks at the item's ordinary lots only. An item can now hold an ordinary lot and a shortfall lot together, for example after a deduction below zero followed by an addition, or after a sale below zero is edited. A sale of exactly the pieces in the ordinary lots is then treated as the last pieces although the item's balance is something else. Seen in the hosted check: a sale of 5.00 g of an item the shop has none of, edited to 9.00 g, leaves the item at −5.00 g and records 4.00 g as a stock adjustment. Books and lots match; the question is which weight the owner expects. Not changed: it needs a decision on whether an addition should first fill the shortfall. **Closed on 2026-11-27 by [ADR 0056](0056-owner-answers-2026-11-27.md) decision 3:** he confirmed that −5 g then +10 g is 5 g, so an addition first fills what the item is missing, and the last-piece rule reads the item's balance. The same edited sale now leaves the item at −9.00 g with no stock adjustment.
 - The minimum app version ([ADR 0030](0030-app-version-forced-update.md)) is raised when the build ships, not before.
 
 ## App refusals removed, 2026-11-24

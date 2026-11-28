@@ -77,7 +77,8 @@ void main() {
         name: 'متجر تجريبي',
         role: 'partner',
         entitlement: ShopEntitlement.active,
-        grants: ShopPermission.values.toSet(),
+        // Without «تقفيل اليومية» (ADR 0056 decision 5), as before.
+        grants: ShopPermission.values.toSet()..remove(ShopPermission.dayClose),
       ),
       ReviewGateway.new,
     ),

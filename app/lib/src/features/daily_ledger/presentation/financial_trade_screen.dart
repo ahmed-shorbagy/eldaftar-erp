@@ -2041,7 +2041,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     return [
       const SizedBox(height: 8),
       Text(
-        'أوزان مقترحة — الوزن قابل للتعديل.',
+        'الوزن = العدد × وزن الصنف.',
         key: Key('trade-nominal-note-$index'),
         style: Theme.of(context).textTheme.bodySmall,
       ),
@@ -2268,9 +2268,20 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                               : null,
                         ),
                   ),
+                  // A bullion or coin item has a known weight: the count
+                  // times the item's weight, never typed (owner answer B5 of
+                  // 2026-11-25: «مش هتزيد أو هتقل عن كدا»).
                   second: TextField(
                     key: Key('trade-grams-$index'),
                     controller: row.grams,
+                    readOnly: row.countFromPicker,
+                    onTap: row.countFromPicker
+                        ? () => _chooseCategory(
+                            row.category == 'coin' ? 'جنيهات' : 'سبائك',
+                            row.category,
+                            target: row,
+                          )
+                        : null,
                     inputFormatters: const [GramInputFormatter()],
                     focusNode: index == 0 ? _gramsFocus : null,
                     textDirection: TextDirection.ltr,
@@ -2280,10 +2291,15 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                     ),
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                    decoration: ledgerFieldDecoration(
-                      context,
-                      label: 'الوزن بالجرام',
-                    ),
+                    decoration:
+                        ledgerFieldDecoration(
+                          context,
+                          label: 'الوزن بالجرام',
+                        ).copyWith(
+                          suffixIcon: row.countFromPicker
+                              ? const Icon(Icons.lock_outline, size: 18)
+                              : null,
+                        ),
                   ),
                 )
               else

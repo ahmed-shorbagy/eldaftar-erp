@@ -6,6 +6,7 @@ import {
 import {
   type FetchedObject,
   handleR2Media,
+  mediaCaller,
   type R2MediaPorts,
 } from "./handler.ts";
 import { amzDateNow, presign } from "./sign.ts";
@@ -124,7 +125,7 @@ Deno.serve((request) => {
 
   let bearer = "";
   const ports: R2MediaPorts = {
-    async owner(token) {
+    async owner(token, kind, op) {
       bearer = token;
       const caller = createClient(credentials.url, keys.publishable[0], {
         ...options,
@@ -139,12 +140,7 @@ Deno.serve((request) => {
       if (userError || !user?.user?.id) return null;
       const { data, error } = await caller.rpc("list_my_shop_accounts");
       if (error || !Array.isArray(data) || data.length === 0) return null;
-      const owner = data.find((row) =>
-        row && typeof row === "object" && row.member_role === "owner"
-      ) as { shop_id?: unknown } | undefined;
-      return owner && typeof owner.shop_id === "string"
-        ? { shopId: owner.shop_id, userId: user.user.id }
-        : null;
+      return mediaCaller(data, kind, user.user.id, op);
     },
     presign({ method, objectKey, mime, expiresSeconds }) {
       return sign(method, objectKey, expiresSeconds, mime);

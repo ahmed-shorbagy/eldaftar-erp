@@ -217,13 +217,28 @@ void main() {
         '15.5',
       );
       expect(catalog.coinCursors, contains('coins-2'));
-      await enterTradeField(tester, const Key('trade-grams-0'), '15.25');
+      // Owner answer B5 of 2026-11-25: a coin or bar has a known weight, so
+      // the line's weight is the count times the item's weight and is not
+      // typed. Tapping it opens the item and count picker again.
+      final grams = tester.widget<TextField>(
+        find.byKey(const Key('trade-grams-0')),
+      );
+      expect(grams.readOnly, isTrue);
+      expect(find.text('الوزن = العدد × وزن الصنف.'), findsOneWidget);
+      expect(find.textContaining('قابل للتعديل'), findsNothing);
+      await revealTrade(tester, find.byKey(const Key('trade-grams-0')));
+      await tester.tap(find.byKey(const Key('trade-grams-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('nominal-apply')), findsOneWidget);
+      expect(find.textContaining('قابل للتعديل'), findsNothing);
+      await tester.tap(find.byTooltip('إغلاق'));
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('trade-grams-0')))
             .controller!
             .text,
-        '15.25',
+        '15.5',
       );
     },
   );

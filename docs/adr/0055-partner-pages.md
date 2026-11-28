@@ -2,6 +2,7 @@
 
 Date: 2026-11-25
 Status: accepted; implemented in the Flutter client and on development `xchapwvmvoefriqcxtvn` (migration `20261125130000_partner_pages`). Owner acceptance is open, and so are the questions at the end.
+Changed by [ADR 0056](0056-owner-answers-2026-11-27.md) on 2026-11-27 (owner voice note C5, approved by the developer): point 4's owner-only entries become pages the owner may give a partner (with guards), editing or deleting an operation in point 2 becomes the grant «تعديل أو مسح العمليات» (notes stay owner-only), and the first «Not covered» point (note images) is closed. Questions 1 to 5 and 7 of the list below were answered by C5.
 Source: voice note B8 of 2026-11-25, recorded in [owner-answers-2026-11-25.md](../operations/owner-answers-2026-11-25.md), question 27:
 
 > «بالنسبة للشريك بقى، صاحب المحل هو اللي هيحدد صلاحياته عاوز يظهر له كل الأوبشنز بتاعة الأبلكيشن مفيش مشكلة، عاوز يشيل منه الصفحة دي ما يبصش عليها، يشيل منه كذا صفحة، يعني هو اللي يحدد صلاحياته إيه.»

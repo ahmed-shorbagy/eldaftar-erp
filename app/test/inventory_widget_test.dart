@@ -13,6 +13,7 @@ import 'package:eldafttar/src/features/inventory/presentation/inventory_item_gri
 import 'package:eldafttar/src/features/inventory/presentation/inventory_quick_forms.dart';
 import 'package:eldafttar/src/features/inventory/presentation/inventory_screen.dart';
 import 'package:eldafttar/src/features/inventory/presentation/trader_screen.dart';
+import 'package:eldafttar/src/features/inventory/presentation/trader_payment_form.dart';
 import 'package:eldafttar/src/features/inventory/presentation/trader_stock_form.dart';
 import 'package:eldafttar/src/features/onboarding/application/onboarding_store.dart';
 import 'package:eldafttar/src/features/shop_accounts/application/shop_sync_ticks.dart';
@@ -962,6 +963,77 @@ void main() {
     expect(find.text('عيار 21: 3.00 جرام و1 قطعة'), findsOneWidget);
     expect(find.byKey(const Key('trader-stock-item-0')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  // Owner answer of 2026-11-27: he pays a trader from the trader's account.
+  testWidgets('a trader’s account offers «تسديد», which opens its form', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        TraderScreen(
+          gateway: _TraderInventory(),
+          statusGateway: QuietOpening(),
+          dayGateway: OpenDay(),
+          userId: userId,
+          shopId: shopId,
+          shopName: 'متجر',
+          readOnly: false,
+          store: MemoryLocker(),
+          sharePdf: (_) async {},
+          initialTraderId: traderId,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('trader-pay')),
+      300,
+      scrollable: _pageScroll,
+    );
+    expect(find.widgetWithText(FilledButton, 'تسديد'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('trader-pay')));
+    await tester.tap(find.byKey(const Key('trader-pay')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TraderPaymentForm), findsOneWidget);
+    expect(find.text('تسديد التاجر'), findsOneWidget);
+    expect(find.text('حساب تاجر الاختبار'), findsOneWidget);
+    // He is owed 150 pounds and no weight in this reading.
+    expect(find.text('نقدية: 150 جنيه'), findsOneWidget);
+    expect(find.byKey(const Key('pay-scrap-21')), findsOneWidget);
+    expect(find.byKey(const Key('pay-cash-cash')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('«تسديد» is off when the page is read-only', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        TraderScreen(
+          gateway: _TraderInventory(),
+          statusGateway: QuietOpening(),
+          dayGateway: OpenDay(),
+          userId: userId,
+          shopId: shopId,
+          shopName: 'متجر',
+          readOnly: true,
+          store: MemoryLocker(),
+          sharePdf: (_) async {},
+          initialTraderId: traderId,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('trader-pay')),
+      300,
+      scrollable: _pageScroll,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('trader-pay')))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('«الحسابات» holds the trader actions that left «الجرد الفوري»', (

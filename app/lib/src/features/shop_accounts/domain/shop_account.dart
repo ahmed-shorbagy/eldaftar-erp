@@ -27,12 +27,52 @@ enum ShopPermission {
 
   /// «سجل العمليات».
   auditTrail,
+
+  /// «تعديل أو مسح العمليات»: editing and deleting operations of the daily
+  /// ledger (ADR 0056 decision 4). An employee may hold it too.
+  tradeChange,
+
+  /// The owner's own pages a partner may hold (ADR 0056 decision 5).
+  /// «تقفيل اليومية» with «فريق عد التقفيل».
+  dayClose,
+
+  /// «الموظفون والصلاحيات». Only the owner gives or removes it.
+  staff,
+
+  /// «بيانات المتجر».
+  shopProfile,
+
+  /// «لوجو المحل».
+  shopLogo,
+
+  /// «وسائل الدفع».
+  paymentMethods,
+
+  /// «مظهر الفاتورة».
+  invoiceAppearance,
+
+  /// «رسالة الفاتورة».
+  invoiceMessage,
+
+  /// The subscription, redeeming a code included.
+  subscription,
+
+  /// «الرسائل».
+  broadcasts,
+
+  /// «تواصل مع الدعم».
+  support,
 }
 
 /// What an employee may hold (owner answer of 2026-11-25: «الموظف ما بيبانلوش
 /// غير صفحة الدفتر اليومي، البيع والشراء، أي صلاحيات تانية ما تدخلوش»). The
 /// owner sets a partner's grants freely.
-const kEmployeeShopPermissions = {ShopPermission.sale, ShopPermission.purchase};
+/// C5 (2026-11-27) adds «تعديل أو مسح العمليات» for his own sales and purchases.
+const kEmployeeShopPermissions = {
+  ShopPermission.sale,
+  ShopPermission.purchase,
+  ShopPermission.tradeChange,
+};
 
 /// The six grants of ADR 0033, sent and read as `grants`.
 const kLedgerShopPermissions = {
@@ -55,6 +95,29 @@ const kShopPagePermissions = {
   ShopPermission.auditTrail,
 };
 
+/// The owner's own pages he may give a partner one by one (C5: «زيه زي صاحب
+/// المحل بالظبط»), sent and read as `pages` (ADR 0056 decision 5).
+const kOwnerPagePermissions = {
+  ShopPermission.dayClose,
+  ShopPermission.staff,
+  ShopPermission.shopProfile,
+  ShopPermission.shopLogo,
+  ShopPermission.paymentMethods,
+  ShopPermission.invoiceAppearance,
+  ShopPermission.invoiceMessage,
+  ShopPermission.subscription,
+  ShopPermission.broadcasts,
+  ShopPermission.support,
+};
+
+/// Everything beyond the six grants, sent with `set_shop_staff_pages_v2` and
+/// read as `pages`: the pages of both lists and «تعديل أو مسح العمليات».
+const kExtraShopPermissions = {
+  ...kShopPagePermissions,
+  ...kOwnerPagePermissions,
+  ShopPermission.tradeChange,
+};
+
 /// The grants the owner may give a member of [role].
 Set<ShopPermission> grantablePermissions(String role) => switch (role) {
   'employee' => kEmployeeShopPermissions,
@@ -65,7 +128,7 @@ Set<ShopPermission> grantablePermissions(String role) => switch (role) {
 /// Everything a member can hold; the owner holds all of it implicitly.
 const kAllShopPermissions = {
   ...kLedgerShopPermissions,
-  ...kShopPagePermissions,
+  ...kExtraShopPermissions,
 };
 
 ShopPermission? shopPermissionFromApi(String value) => switch (value) {
@@ -87,6 +150,17 @@ ShopPermission? shopPageFromApi(String value) => switch (value) {
   'repairs' => ShopPermission.repairs,
   'daily_notes' => ShopPermission.dailyNotes,
   'audit_trail' => ShopPermission.auditTrail,
+  'trade_change' => ShopPermission.tradeChange,
+  'day_close' => ShopPermission.dayClose,
+  'staff' => ShopPermission.staff,
+  'shop_profile' => ShopPermission.shopProfile,
+  'shop_logo' => ShopPermission.shopLogo,
+  'payment_methods' => ShopPermission.paymentMethods,
+  'invoice_appearance' => ShopPermission.invoiceAppearance,
+  'invoice_message' => ShopPermission.invoiceMessage,
+  'subscription' => ShopPermission.subscription,
+  'broadcasts' => ShopPermission.broadcasts,
+  'support' => ShopPermission.support,
   _ => null,
 };
 
@@ -103,6 +177,27 @@ String shopPermissionToApi(ShopPermission value) => switch (value) {
   ShopPermission.repairs => 'repairs',
   ShopPermission.dailyNotes => 'daily_notes',
   ShopPermission.auditTrail => 'audit_trail',
+  ShopPermission.tradeChange => 'trade_change',
+  ShopPermission.dayClose => 'day_close',
+  ShopPermission.staff => 'staff',
+  ShopPermission.shopProfile => 'shop_profile',
+  ShopPermission.shopLogo => 'shop_logo',
+  ShopPermission.paymentMethods => 'payment_methods',
+  ShopPermission.invoiceAppearance => 'invoice_appearance',
+  ShopPermission.invoiceMessage => 'invoice_message',
+  ShopPermission.subscription => 'subscription',
+  ShopPermission.broadcasts => 'broadcasts',
+  ShopPermission.support => 'support',
+};
+
+/// The grant an operation of [kind] needs to be edited or deleted besides
+/// [ShopPermission.tradeChange] (ADR 0056 decision 4), or null when no member
+/// may change it.
+ShopPermission? tradeChangeKindPermission(String kind) => switch (kind) {
+  'sale' || 'customer_return' => ShopPermission.sale,
+  'purchase' => ShopPermission.purchase,
+  'expense' => ShopPermission.expense,
+  _ => null,
 };
 
 enum SubscriptionNoticeKind { renewalDue, expired, retentionEnding }
@@ -232,6 +327,21 @@ class ShopAccount {
       isOwner ||
       (grants.contains(permission) &&
           (!isEmployee || kEmployeeShopPermissions.contains(permission)));
+
+  /// Whether this member may edit or delete an operation of [kind] (ADR 0056
+  /// decision 4): the owner always; otherwise «تعديل أو مسح العمليات» and the
+  /// grant of the kind. An employee changes his own sales and purchases only;
+  /// his ledger lists no one else's operations, and the server checks the
+  /// recorder.
+  bool canChangeOperation(String kind) {
+    if (isOwner) return true;
+    final kindGrant = tradeChangeKindPermission(kind);
+    if (kindGrant == null || !hasPermission(ShopPermission.tradeChange)) {
+      return false;
+    }
+    if (isEmployee && kind != 'sale' && kind != 'purchase') return false;
+    return hasPermission(kindGrant);
+  }
 
   ShopAccount copyWith({
     String? name,

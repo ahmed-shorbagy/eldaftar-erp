@@ -689,7 +689,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
   Future<void> _refreshBroadcasts(bool Function() isCurrent) async {
     final gateway = widget.broadcastGateway;
     final selected = _selected;
-    if (gateway == null || selected == null || !selected.isOwner) {
+    if (gateway == null ||
+        selected == null ||
+        !selected.hasPermission(ShopPermission.broadcasts)) {
       if (_broadcasts != null) setState(() => _broadcasts = null);
       return;
     }
@@ -923,7 +925,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 syncTicks: _ticks,
               ),
         closingStaffBuilder:
-            selected.isOwner &&
+            selected.hasPermission(ShopPermission.dayClose) &&
                 opening is ClosingDelegationGateway &&
                 opening is FinancialGateway &&
                 userId != null
@@ -947,18 +949,23 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 invalidations: _ticks,
               )
             : null,
-        profileBuilder: !selected.isOwner || userId == null
+        profileBuilder:
+            !selected.hasPermission(ShopPermission.shopProfile) ||
+                userId == null
             ? null
             : (context) => ShopProfileScreen(
                 gateway: SupabaseShopProfileGateway(Supabase.instance.client),
                 userId: userId,
+                ownerFieldsLocked: !selected.isOwner,
                 canWrite: () =>
                     mounted &&
                     widget.currentUserId?.call() == userId &&
                     _selected?.id == selected.id &&
                     _selected?.entitlement == ShopEntitlement.active,
               ),
-        paymentMethodsBuilder: !selected.isOwner || userId == null
+        paymentMethodsBuilder:
+            !selected.hasPermission(ShopPermission.paymentMethods) ||
+                userId == null
             ? null
             : (context) => PaymentMethodsScreen(
                 gateway: SupabasePaymentMethodsGateway(
@@ -971,12 +978,14 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                     _selected?.id == selected.id &&
                     _selected?.entitlement == ShopEntitlement.active,
               ),
-        staffBuilder: !selected.isOwner || userId == null
+        staffBuilder:
+            !selected.hasPermission(ShopPermission.staff) || userId == null
             ? null
             : (context) => ShopStaffScreen(
                 gateway: SupabaseShopStaffGateway(Supabase.instance.client),
                 userId: userId,
                 shopId: selected.id,
+                viewer: selected,
                 canWrite: () =>
                     mounted &&
                     widget.currentUserId?.call() == userId &&
@@ -986,7 +995,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
         onSignOut: _signOut,
         onToggleTheme: widget.onToggleTheme,
         onActivateSubscription:
-            selected.isOwner &&
+            selected.hasPermission(ShopPermission.subscription) &&
                 (selected.needsActivation || _selectedNotice != null)
             ? _openActivation
             : null,
@@ -1001,7 +1010,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
             _announcement == null || _announcementDismissed
             ? null
             : () => setState(() => _announcementDismissed = true),
-        broadcastGateway: selected.isOwner ? widget.broadcastGateway : null,
+        broadcastGateway: selected.hasPermission(ShopPermission.broadcasts)
+            ? widget.broadcastGateway
+            : null,
         broadcastInbox: _selectedBroadcasts,
         broadcastBanner: _broadcastBanner,
         onDismissBroadcast: _broadcastBanner == null
@@ -1015,7 +1026,9 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
         supportGateway: widget.supportGateway,
         auditTrailGateway: widget.auditTrailGateway,
         onboardingStore: widget.onboardingStore,
-        shopImageBuilder: !selected.isOwner || widget.shopImageGateway == null
+        shopImageBuilder:
+            !selected.hasPermission(ShopPermission.shopLogo) ||
+                widget.shopImageGateway == null
             ? null
             : (context) => ShopImageScreen(
                 shop: selected,
@@ -1151,7 +1164,10 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                   });
                 },
               ),
-        messageBuilder: opening is! InvoiceMessageGateway || userId == null
+        messageBuilder:
+            !selected.hasPermission(ShopPermission.invoiceMessage) ||
+                opening is! InvoiceMessageGateway ||
+                userId == null
             ? null
             : (context) => MessageSettingsScreen(
                 gateway: opening as InvoiceMessageGateway,
@@ -1172,7 +1188,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
                 syncTicks: _ticks.messageSettings,
               ),
         appearanceBuilder:
-            !selected.isOwner ||
+            !selected.hasPermission(ShopPermission.invoiceAppearance) ||
                 opening is! InvoiceAppearanceGateway ||
                 userId == null
             ? null

@@ -18,10 +18,11 @@ import '../data/shared_preferences_close_drafts.dart';
 import '../domain/opening_catalog.dart';
 import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
-import '../domain/closing_count_observation.dart';
+import '../domain/closing_below_zero.dart';
 import '../domain/closing_item_grid.dart';
 import '../domain/jewelry_items.dart';
 import '../../inventory/application/inventory_gateway.dart';
+import 'closing_below_zero_dialog.dart';
 import 'closing_item_grid_view.dart';
 import 'ledger_form_fields.dart';
 import 'opening_copy.dart';
@@ -66,11 +67,19 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   /// fails: every name the shop used is then listed, as before.
   Set<String>? _tableNames;
   bool get _namedCounts => widget.gateway is ClosingObservationGateway;
+
+  /// The balances below zero on this day. Empty until read, and when the
+  /// server cannot say: the close then refuses any difference, as before.
+  ClosingBelowZero _below = ClosingBelowZero.none;
+
+  /// The list he pressed «تخطي» on, for the count now in review.
+  ClosingBelowZero? _skipped;
   Map<String, Object?>? _review;
   Map<String, Object?>? _discrepancy;
   String? _error;
   String? _key;
   bool _busy = false;
+  bool _checking = false;
   bool _unknown = false;
   final _pending = const PendingFinancialCommands();
 
@@ -169,6 +178,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       _draft = const {};
       _draftRestored = false;
       _review = null;
+      _skipped = null;
       _error = null;
     });
   }
@@ -222,7 +232,23 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       _scrap[karat] = _field('scrap:$karat');
     }
     if (_namedCounts) _loadNames();
+    _loadBelowZero();
     _restoreDraft();
+  }
+
+  /// Reads what is below zero. A failed read leaves the last list.
+  Future<ClosingBelowZero> _loadBelowZero() async {
+    final gateway = widget.gateway;
+    if (!_namedCounts || gateway is! ClosingBelowZeroGateway) return _below;
+    final below = await (gateway as ClosingBelowZeroGateway).closingBelowZero(
+      callerUserId: widget.userId,
+    );
+    if (below == null || !mounted) return _below;
+    setState(() {
+      _below = below;
+      _rebuildGrid();
+    });
+    return below;
   }
 
   Future<void> _loadNames() async {
@@ -293,7 +319,19 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
     super.dispose();
   }
 
-  void _checkCounts() {
+  Future<void> _checkCounts() async {
+    if (_busy || _checking) return;
+    setState(() => _checking = true);
+    try {
+      // The list is read again here, so «تخطي» is for what is below zero now.
+      await _reviewCounts(await _loadBelowZero());
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _reviewCounts(ClosingBelowZero below) async {
+    if (!mounted) return;
     final expected = widget.day.counts!;
     final expectedCash = expected['cash'] as Map;
     final cash = <String, String>{};
@@ -301,11 +339,15 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       final parsed = Piastres.parsePounds(
         cashInputValue(_cash[entry.key]!.text),
       );
-      if (parsed is! Accepted<Piastres>) {
+      if (parsed is Accepted<Piastres>) {
+        cash[entry.key as String] = parsed.value.wire;
+      } else if (below.skipsCash(entry.key as String)) {
+        // A balance below zero cannot be counted; its field may stay empty.
+        cash[entry.key as String] = '0';
+      } else {
         setState(() => _error = 'أدخل النقد الفعلي لكل وسيلة .');
         return;
       }
-      cash[entry.key as String] = parsed.value.wire;
     }
     final stock = <Map<String, Object?>>[];
     if (_namedCounts) {
@@ -370,11 +412,14 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         _scrap[item['karat']]!.text,
         recorded: BigInt.tryParse('${item['milligrams']}'),
       );
-      if (grams is! Accepted<Milligrams>) {
+      if (grams is Accepted<Milligrams>) {
+        scrap.add({'karat': item['karat'], 'milligrams': grams.value.wire});
+      } else if (below.skipsScrap(item['karat'] as int)) {
+        scrap.add({'karat': item['karat'], 'milligrams': '0'});
+      } else {
         setState(() => _error = 'أدخل وزن الكسر الفعلي لكل عيار.');
         return;
       }
-      scrap.add({'karat': item['karat'], 'milligrams': grams.value.wire});
     }
     final counted = <String, Object?>{
       if (_namedCounts) 'version': 2,
@@ -382,28 +427,42 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       'stock': stock,
       'scrap': scrap,
     };
+    // Owner answer of 2026-11-27: a message names what is below zero.
+    // «إلغاء» leaves him on the count; «تخطي» goes on with those balances
+    // left as they are.
+    if (!below.isEmpty) {
+      final skip = await showBelowZeroDialog(context, below);
+      if (!mounted || !skip) return;
+    }
     if (!(_namedCounts
-        ? closingObservationsMatch(counted, expected)
+        ? closingObservationsMatchSkipping(counted, expected, below)
         : _sameCounts(counted, expected))) {
       setState(() {
         _review = null;
+        _skipped = null;
         _discrepancy = _namedCounts ? null : counted;
-        _error =
-            'يوجد فرق بين العد الفعلي والأرصدة المسجلة. صحح الفرق أو اطلب تسوية مدققة قبل التقفيل.';
+        _error = below.isEmpty
+            ? 'يوجد فرق بين العد الفعلي والأرصدة المسجلة. صحح الفرق أو اطلب تسوية مدققة قبل التقفيل.'
+            : 'يوجد فرق بين العد الفعلي والأرصدة المسجلة في غير الأرصدة التي بالسالب. صحح الفرق قبل التقفيل.';
       });
       return;
     }
     setState(() {
       _review = counted;
+      _skipped = below.isEmpty ? null : below;
       _error = null;
     });
   }
 
   void _rebuildGrid() {
-    final stock = [
-      for (final row in widget.day.counts!['stock'] as List)
-        Map<String, Object?>.from(row as Map),
-    ];
+    // Without the lines below zero, so a category and karat that holds
+    // nothing else is sent as a count of zero.
+    final stock =
+        stockWithoutBelowZero(widget.day.counts!['stock'] as List, _below) ??
+        [
+          for (final row in widget.day.counts!['stock'] as List)
+            Map<String, Object?>.from(row as Map),
+        ];
     _grid = ClosingItemGrid.build(
       bookStock: stock,
       shopNames: [
@@ -536,15 +595,25 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
             'p_day_id': widget.day.dayId,
             'p_expected_version': widget.day.dayVersion,
             'p_counts': _review!,
+            if (_skipped != null) 'p_below_zero': _skipped!.wire,
           },
         ),
       );
-      final result = await widget.gateway.closeDay(
-        callerUserId: widget.userId,
-        idempotencyKey: _key!,
-        expected: widget.day,
-        counted: _review!,
-      );
+      final gateway = widget.gateway;
+      final result = _skipped != null && gateway is ClosingBelowZeroGateway
+          ? await (gateway as ClosingBelowZeroGateway).closeDaySkipping(
+              callerUserId: widget.userId,
+              idempotencyKey: _key!,
+              expected: widget.day,
+              counted: _review!,
+              belowZero: _skipped!.wire,
+            )
+          : await widget.gateway.closeDay(
+              callerUserId: widget.userId,
+              idempotencyKey: _key!,
+              expected: widget.day,
+              counted: _review!,
+            );
       if (!mounted) return;
       if (result is FinancialCommitted) {
         await _pending.clear(widget.userId, widget.shopId, _key!);
@@ -556,14 +625,22 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         if (!mounted) return;
         setState(() {
           _review = null;
+          _skipped = null;
           _error = 'تغيّر الرصيد المسجل. حدّث الدفتر ثم أعد العد قبل التقفيل.';
           _key = null;
         });
       } else if (result is FinancialRejected) {
         await _pending.clear(widget.userId, widget.shopId, _key!);
         if (!mounted) return;
+        final changed = result.code == 'below_zero_changed';
         setState(() {
-          _error = result.code == 'stale_day'
+          if (changed) {
+            _review = null;
+            _skipped = null;
+          }
+          _error = changed
+              ? 'تغيّرت الأرصدة التي بالسالب. اضغط «مراجعة العد» لعرضها من جديد. لم تُقفل اليومية.'
+              : result.code == 'stale_day'
               ? 'تغير يوم العمل. حدّث الدفتر ثم أعد العد.'
               : 'تعذر تقفيل اليومية. تحقق من الأرصدة والصلاحية.';
           _key = null;
@@ -792,10 +869,22 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                         ),
                       ),
                     ),
+                    if (_skipped != null) ...[
+                      const SizedBox(height: 8),
+                      AppBanner(
+                        key: const Key('close-below-zero-review'),
+                        tone: MessageTone.warning,
+                        title: 'أرصدة بالسالب تبقى كما هي لليوم التالي',
+                        message: belowZeroLines(_skipped!).join('\n'),
+                      ),
+                    ],
                     TextButton(
                       onPressed: _busy || _key != null
                           ? null
-                          : () => setState(() => _review = null),
+                          : () => setState(() {
+                              _review = null;
+                              _skipped = null;
+                            }),
                       child: const Text('رجوع للتعديل'),
                     ),
                   ],
@@ -832,7 +921,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                     ? 'close-review'
                     : 'close-confirm',
               ),
-              onPressed: _busy
+              onPressed: _busy || _checking
                   ? null
                   : _unknown
                   ? _reconcile

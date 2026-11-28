@@ -6,6 +6,8 @@ Changed by [ADR 0053](0053-owner-answers-2026-11-25.md) on 2026-11-25: an employ
 
 Changed by [ADR 0055](0055-partner-pages.md) on 2026-11-25: the owner may also give a partner the pages «الحسابات», «بيانات العملاء», «النوتة», «المرمات», «الملاحظات» and «سجل العمليات», one by one. The owner-only list below and the sentence on customers, debts, repairs, traders and daily notes hold only where ADR 0055 does not change them.
 
+Changed by [ADR 0056](0056-owner-answers-2026-11-27.md) on 2026-11-27: staff management, shop profile edits (the name; the phone and owner's name stay the owner's), subscription redemption, financial-close confirmation and the review of temporary count tasks become pages the owner may give a partner, with server guards (a partner never changes the owner or himself, never gives what he does not hold, and never gives «الموظفون والصلاحيات»). The owner may give a partner or an employee the grant to edit and delete operations; an employee changes only his own sales and purchases.
+
 Related requirement IDs: ID-02, SET-01 (profile edit portion), DOC-02 (pending-send with dispatch grant)
 Supersedes: the no-staff / no-partner / no-grant parts of [ADR 0003](0003-owner-only-shop-access.md) and D10. Does not supersede [ADR 0023](0023-owner-meeting-calendar-pdf-and-closing-counts.md) for temporary physical-count assignments or owner-only financial-close confirmation.
 

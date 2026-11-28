@@ -796,7 +796,8 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           gateway: gateway,
           userId: userId,
           shopId: widget.shop.id,
-          canChangeOperation: widget.shop.isOwner,
+          // A pending presentation is a sale.
+          canChangeOperation: _access.changeOperation('sale'),
           canSendInvoice: _access.sendInvoice,
           canRead: () => mounted && widget.userId == userId,
           canWrite: () =>
@@ -830,7 +831,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           gateway: gateway,
           userId: userId,
           shopId: widget.shop.id,
-          canChangeOperation: widget.shop.isOwner,
+          canChangeOperation: _access.changeOperation(line.kind),
           canSendInvoice: _access.sendInvoice,
           canRead: () => mounted && widget.userId == userId,
           canWrite: () =>
@@ -889,7 +890,8 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           gateway: gateway as FinancialGateway,
           userId: userId,
           syncTicks: widget.syncTicks,
-          canChangeOperation: widget.shop.isOwner,
+          // The queue holds sales.
+          canChangeOperation: _access.changeOperation('sale'),
         ),
       ),
     );

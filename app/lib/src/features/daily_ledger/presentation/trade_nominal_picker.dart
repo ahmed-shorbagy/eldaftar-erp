@@ -274,21 +274,13 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
                     ),
                   Text(
                     total == null
-                        ? 'الوزن المقترح: —'
-                        : 'الوزن المقترح: ${displayGrams(total.gramsText)} جرام',
+                        ? 'الوزن: —'
+                        : 'الوزن: ${displayGrams(total.gramsText)} جرام',
                     key: const Key('nominal-total'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: scheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'الوزن قابل للتعديل بعد الإضافة.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppTokens.spaceSm),

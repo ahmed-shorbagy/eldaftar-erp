@@ -1,3 +1,4 @@
+import '../domain/closing_below_zero.dart';
 import '../domain/financial_draft.dart';
 import 'pending_financial_command.dart';
 
@@ -47,6 +48,33 @@ final class FinancialDayState {
 
 /// Capability for version-two named stock observations with nullable weights.
 abstract interface class ClosingObservationGateway {}
+
+/// Closing a day that holds balances below zero (owner answer of 2026-11-27:
+/// a message names them, «تخطي» closes the day and they stay as they are).
+abstract interface class ClosingBelowZeroGateway {
+  /// The balances below zero now. Null when the server cannot say (an older
+  /// server, or the read failed): the close then behaves as it did before.
+  Future<ClosingBelowZero?> closingBelowZero({required String callerUserId});
+
+  /// Closes the day for the list he was shown. The server answers
+  /// `below_zero_changed` when the list is no longer the current one.
+  Future<FinancialCommandResult> closeDaySkipping({
+    required String callerUserId,
+    required String idempotencyKey,
+    required FinancialDayState expected,
+    required Map<String, Object?> counted,
+    required Map<String, Object?> belowZero,
+  });
+
+  /// The same for a count sent by «فريق عد التقفيل».
+  Future<FinancialCommandResult> closeFromStaffCountSkipping({
+    required String userId,
+    required String key,
+    required String taskId,
+    required Map<String, Object?> cash,
+    required Map<String, Object?> belowZero,
+  });
+}
 
 abstract class FinancialGateway {
   Future<FinancialCommandResult> retryPending({

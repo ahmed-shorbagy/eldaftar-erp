@@ -36,7 +36,9 @@ enum InventoryIssueCode {
   itemRequired('item_required'),
   nameRequired('name_required'),
   weightRequired('weight_required'),
-  countRequired('count_required');
+  countRequired('count_required'),
+  traderWeightExceeded('trader_weight_exceeded'),
+  traderMoneyExceeded('trader_money_exceeded');
 
   const InventoryIssueCode(this.wire);
   final String wire;
@@ -1333,6 +1335,168 @@ InventoryResult<ReviewedCommand> reviewCashAdjustment({
           method: method,
         ),
       ],
+    ),
+  );
+}
+
+/// A weight as his cards count it: weight × karat. Two weights of any karats
+/// are compared, and paid against each other, in these units; dividing by 21
+/// gives the figure «وزنة 21».
+BigInt traderWeightUnits(Iterable<({int karat, BigInt milligrams})> weights) {
+  var units = BigInt.zero;
+  for (final weight in weights) {
+    units += weight.milligrams * BigInt.from(weight.karat);
+  }
+  return units;
+}
+
+/// [units] as milligrams of 21, rounded half away from zero, as the cards do.
+BigInt traderUnitsAs21(BigInt units) {
+  final twentyOne = BigInt.from(21);
+  final doubled = units.abs() * BigInt.two + twentyOne;
+  final magnitude = doubled ~/ (twentyOne * BigInt.two);
+  return units.isNegative ? -magnitude : magnitude;
+}
+
+/// One cash method of a trader payment.
+typedef TraderTender = ({String method, BigInt piastres});
+
+/// What is left of [owedGold] after [paid], in weight × karat units.
+///
+/// A weight is typed with two decimals, so a payment in another karat than
+/// the weight owed cannot land exactly on it: 116.67 g of 18 is a fraction of
+/// a hundredth of a gram above 100.00 g of 21. A payment is above what is
+/// owed only when one hundredth of a gram less on some line would still pay
+/// everything; inside that bound, one hundredth of a gram in the smallest
+/// karat paid, it pays the whole weight owed and leaves nothing. The server
+/// applies the same bound.
+BigInt traderUnitsLeft(
+  Iterable<({int karat, BigInt milligrams})> owedGold,
+  Iterable<({int karat, BigInt milligrams})> paid,
+) {
+  final lines = paid.toList(growable: false);
+  final left = traderWeightUnits(owedGold) - traderWeightUnits(lines);
+  if (!left.isNegative || lines.isEmpty) return left;
+  var smallest = lines.first.karat;
+  for (final line in lines) {
+    if (line.karat < smallest) smallest = line.karat;
+  }
+  return -left < BigInt.from(10 * smallest) ? BigInt.zero : left;
+}
+
+/// «تسديد» on a trader's account (owner answer of 2026-11-27: «زي إضافة أو
+/// تعديل وزنة بس هتكون خصم على طول»: from «الكسر», from his items, and cash).
+///
+/// [lines] leave the shop's stock by item and karat, and [tenders] leave
+/// their cash methods; either may go below zero («يتسلب عادي», ADR 0051), so
+/// nothing is compared with what the shop holds. The weight comes off
+/// [owedGold], what the shop owes the trader in weight, and the money off
+/// [owedPiastres]. A weight in another karat counts as weight × karat ÷ 21 on
+/// both sides. More than he is owed, in weight or in money, is refused, as
+/// the server refuses it. Weight never pays money and money never pays
+/// weight: he gave no price per gram.
+InventoryResult<ReviewedCommand> reviewTraderPayment({
+  required DayAnchor day,
+  required String traderId,
+  required List<AdditionLine> lines,
+  required List<TraderTender> tenders,
+  required List<({int karat, BigInt milligrams})> owedGold,
+  required BigInt owedPiastres,
+}) {
+  if (!inventoryUuid(traderId)) {
+    return const InventoryRejected(InventoryIssueCode.invalidInput);
+  }
+  if ((lines.isEmpty && tenders.isEmpty) || lines.length > 50) {
+    return const InventoryRejected(InventoryIssueCode.emptyCommand);
+  }
+  final payloadLines = <Map<String, Object?>>[];
+  final effects = <InventoryEffect>[];
+  for (final line in lines) {
+    final name = _label(line.itemName, max: 120);
+    if (name is InventoryRejected<String>) {
+      return const InventoryRejected(InventoryIssueCode.itemRequired);
+    }
+    if (!inventoryPairAllowed(line.category, line.karat)) {
+      return const InventoryRejected(
+        InventoryIssueCode.unsupportedCategoryKarat,
+      );
+    }
+    final count = line.count;
+    final scrap = line.category == 'scrap';
+    if (line.milligrams <= BigInt.zero) {
+      return const InventoryRejected(InventoryIssueCode.weightRequired);
+    }
+    if (scrap ? count != null : count == null || count.isNegative) {
+      return const InventoryRejected(InventoryIssueCode.invalidInput);
+    }
+    if (!PostgresInteger.fits(line.milligrams) ||
+        (count != null && !PostgresInteger.fits(count))) {
+      return const InventoryRejected(InventoryIssueCode.overflow);
+    }
+    payloadLines.add({
+      'item_name': (name as InventoryAccepted<String>).value,
+      'category': line.category,
+      'karat': line.karat,
+      'milligrams': line.milligrams.toString(),
+      'count': scrap ? null : count!.toString(),
+    });
+    effects.add(
+      _mg('owned_available', -line.milligrams, line.category, line.karat),
+    );
+    if (count != null && count > BigInt.zero) {
+      effects.add(_count('owned_available', -count, line.category, line.karat));
+    }
+  }
+  final payloadTenders = <Map<String, Object?>>[];
+  final seen = <String>{};
+  var paid = BigInt.zero;
+  for (final tender in tenders) {
+    if (CashMethod.byCode(tender.method) == null ||
+        tender.piastres <= BigInt.zero) {
+      return const InventoryRejected(InventoryIssueCode.invalidInput);
+    }
+    if (!seen.add(tender.method)) {
+      return const InventoryRejected(InventoryIssueCode.duplicateLine);
+    }
+    if (!PostgresInteger.fits(tender.piastres)) {
+      return const InventoryRejected(InventoryIssueCode.overflow);
+    }
+    paid += tender.piastres;
+    payloadTenders.add({
+      'method': tender.method,
+      'piastres': tender.piastres.toString(),
+    });
+    effects.add(
+      InventoryEffect(
+        bucket: 'cash',
+        unit: EffectUnit.piastres,
+        delta: -tender.piastres,
+        method: tender.method,
+      ),
+    );
+  }
+  if (!PostgresInteger.fits(paid)) {
+    return const InventoryRejected(InventoryIssueCode.overflow);
+  }
+  final left = traderUnitsLeft(owedGold, [
+    for (final line in lines) (karat: line.karat, milligrams: line.milligrams),
+  ]);
+  if (left.isNegative) {
+    return const InventoryRejected(InventoryIssueCode.traderWeightExceeded);
+  }
+  if (paid > owedPiastres) {
+    return const InventoryRejected(InventoryIssueCode.traderMoneyExceeded);
+  }
+  return InventoryAccepted(
+    ReviewedCommand(
+      kind: 'trader_payment',
+      payload: {
+        ..._anchor('trader_payment', day),
+        'trader_id': traderId,
+        'lines': payloadLines,
+        'tenders': payloadTenders,
+      },
+      effects: effects,
     ),
   );
 }

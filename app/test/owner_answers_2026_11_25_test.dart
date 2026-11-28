@@ -22,7 +22,12 @@ void main() {
         for (final permission in ShopPermission.values)
           if (employee.hasPermission(permission)) permission,
       ],
-      [ShopPermission.sale, ShopPermission.purchase],
+      // C5 (2026-11-27) adds «تعديل أو مسح العمليات» (ADR 0056 decision 4).
+      [
+        ShopPermission.sale,
+        ShopPermission.purchase,
+        ShopPermission.tradeChange,
+      ],
     );
     expect(
       _shop('employee', {

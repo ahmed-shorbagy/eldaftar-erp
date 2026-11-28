@@ -20,6 +20,7 @@ import '../domain/inventory_models.dart';
 import 'inventory_copy.dart';
 import 'inventory_forms.dart';
 import 'inventory_widgets.dart';
+import 'trader_payment_form.dart';
 import 'trader_statement_pdf.dart';
 import 'trader_stock_form.dart';
 import '../../daily_ledger/presentation/opening_copy.dart';
@@ -598,6 +599,47 @@ class _TraderScreenState extends State<TraderScreen> {
     );
   }
 
+  /// «تسديد» on his account (owner answer of 2026-11-27): grams from
+  /// «الكسر», from the shop's items, and cash by method, always a deduction.
+  Future<void> _openPayment() async {
+    final detail = _detail;
+    if (detail == null) return;
+    final states = await readItemNameStates(widget.gateway, widget.userId);
+    var known = const <String>[];
+    var denominations = const <CatalogDenomination>[];
+    var coins = const <CatalogCoin>[];
+    try {
+      final grid = await widget.gateway.itemGrid(callerUserId: widget.userId);
+      known = [for (final row in grid.rows) row.itemName];
+    } catch (_) {
+      // The built-in names and the ones he added are still offered.
+    }
+    try {
+      denominations =
+          (await widget.gateway.denominations(
+            callerUserId: widget.userId,
+          )).items ??
+          denominations;
+      coins =
+          (await widget.gateway.coins(callerUserId: widget.userId)).items ??
+          coins;
+    } catch (_) {
+      // Scrap, items and cash can still be paid without the bullion and
+      // coin items.
+    }
+    if (!mounted) return;
+    await _openForm(
+      TraderPaymentForm(
+        scope: _scope,
+        trader: detail,
+        itemNames: known,
+        itemStates: states,
+        denominations: denominations,
+        coins: coins,
+      ),
+    );
+  }
+
   Future<void> _openManualLink(ReceiptSnapshot receipt) async {
     await _openForm(
       InventoryManualLinkForm(
@@ -813,6 +855,13 @@ class _TraderScreenState extends State<TraderScreen> {
                 'من أصل ${gramsOf(gold.initialMilligrams)} جرام.',
                 key: Key('trader-gold-${gold.karat}'),
               ),
+          const SizedBox(height: 8),
+          // Owner answer of 2026-11-27: paying the trader from his account.
+          FilledButton(
+            key: const Key('trader-pay'),
+            onPressed: widget.readOnly || _day == null ? null : _openPayment,
+            child: const Text('تسديد'),
+          ),
           for (final bucket in detail.buckets)
             ListTile(
               title: Text(
@@ -973,6 +1022,7 @@ String _activityKindLabel(String kind) => switch (kind) {
   'receipt_manual_allocation' => 'ربط يدوي بالمخزون',
   'gold_obligation_acquisition' => 'شراء مقابل ذهب',
   'gold_obligation_settlement' => 'تسوية ذهب',
+  'trader_payment' => 'تسديد',
   'purchase_cash_settlement' => 'تسوية نقدية',
   _ => kind,
 };

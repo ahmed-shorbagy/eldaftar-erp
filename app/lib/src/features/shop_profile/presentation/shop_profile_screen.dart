@@ -11,11 +11,17 @@ class ShopProfileScreen extends StatefulWidget {
     required this.gateway,
     required this.userId,
     required this.canWrite,
+    this.ownerFieldsLocked = false,
   });
 
   final ShopProfileGateway gateway;
   final String userId;
   final bool Function() canWrite;
+
+  /// A partner holding «بيانات المتجر» changes the shop name only: the phone
+  /// is the owner's sign-in, and the owner's name is his (ADR 0056 decision 5,
+  /// guard 1). The server refuses the same.
+  final bool ownerFieldsLocked;
 
   @override
   State<ShopProfileScreen> createState() => _ShopProfileScreenState();
@@ -148,8 +154,12 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextField(
+                        key: const Key('shop-profile-owner'),
                         controller: _owner,
-                        enabled: !_saving && widget.canWrite(),
+                        enabled:
+                            !_saving &&
+                            widget.canWrite() &&
+                            !widget.ownerFieldsLocked,
                         textInputAction: TextInputAction.next,
                         decoration: ledgerFieldDecoration(
                           context,
@@ -158,8 +168,12 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextField(
+                        key: const Key('shop-profile-phone'),
                         controller: _phone,
-                        enabled: !_saving && widget.canWrite(),
+                        enabled:
+                            !_saving &&
+                            widget.canWrite() &&
+                            !widget.ownerFieldsLocked,
                         keyboardType: TextInputType.phone,
                         textDirection: TextDirection.ltr,
                         decoration: ledgerFieldDecoration(
@@ -167,6 +181,16 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                           label: 'رقم الهاتف',
                         ),
                       ),
+                      if (widget.ownerFieldsLocked)
+                        Padding(
+                          key: const Key('shop-profile-owner-note'),
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            'اسم صاحب الحساب ورقم الهاتف يغيّرهم صاحب المحل فقط.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
                       const SizedBox(height: 16),
                       if (_message != null)
                         Padding(

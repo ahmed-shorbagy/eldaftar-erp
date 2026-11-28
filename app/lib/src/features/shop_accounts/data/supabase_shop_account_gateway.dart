@@ -237,8 +237,10 @@ class SupabaseShopAccountGateway implements ShopAccountGateway {
         }
         grants.add(permission);
       }
-      // A partner's pages (ADR 0055). An employee never holds one.
-      if (role == 'partner' && rawPages is List) {
+      // A partner's pages (ADR 0055, ADR 0056) and «تعديل أو مسح العمليات»,
+      // which an employee may hold too. An employee holds no page:
+      // ShopAccount.hasPermission keeps him to kEmployeeShopPermissions.
+      if (rawPages is List) {
         for (final item in rawPages) {
           if (item is! String) {
             throw const ShopAccountException(

@@ -1,6 +1,7 @@
-// Authenticated presigned-URL broker for Cloudflare R2. The owner's bearer is
-// verified and their shop resolved through RLS before any URL is issued. Object
-// keys are scoped to the shop, so an owner cannot read another shop's object.
+// Authenticated presigned-URL broker for Cloudflare R2. The caller's bearer is
+// verified and their shop resolved through RLS before any URL is issued: the
+// owner, or a partner holding the page of that kind of media. Object keys are
+// scoped to the shop, so a caller cannot read another shop's object.
 // After an upload, `confirm` reads the object back from R2, verifies size,
 // type, and hash, and records the verified facts through a service-only RPC.
 // Domain RPCs accept only objects present in that registry.
@@ -34,9 +35,65 @@ export type RecordResult =
   | { ok: true; facts: Record<string, unknown> }
   | { ok: false; code: string };
 
+// The page or grant a partner needs for each kind (ADR 0056 decision 5): the
+// shop image with «لوجو المحل», the invoice logo with «مظهر الفاتورة», a note
+// image with «الملاحظات» and a report PDF with «التقارير». The owner needs none.
+// An employee never holds any of them. record_r2_media_object_v1 and
+// record_report_pdf_object_v1 make the same check in SQL.
+export const partnerGrantForKind: Record<MediaKind, string> = {
+  shop_image: "shop_logo",
+  invoice_logo: "invoice_appearance",
+  note_image: "daily_notes",
+  report_pdf: "reports",
+};
+
+export type MediaOp = "upload" | "read" | "confirm";
+
+// What else opens a kind for reading only. A partner holding «إرسال الفواتير»
+// reads the invoice he sends through get_invoice_presentation_v1, which names
+// the logo; he reads that logo and never uploads or confirms one.
+export const partnerReadGrantsForKind: Partial<Record<MediaKind, string[]>> = {
+  invoice_logo: ["invoice_send"],
+};
+
+// The caller's shop from his `list_my_shop_accounts` rows when he may use this
+// kind of media, else null. A partner's grants are in `grants` (the six of
+// ADR 0033) and `pages` (everything else). Without `op` the strictest rule
+// applies, the one for an upload.
+export function mediaCaller(
+  rows: unknown,
+  kind: MediaKind,
+  userId: string,
+  op: MediaOp = "upload",
+): R2Caller | null {
+  const wanted = [
+    partnerGrantForKind[kind],
+    ...(op === "read" ? partnerReadGrantsForKind[kind] ?? [] : []),
+  ];
+  if (!Array.isArray(rows)) return null;
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    if (typeof record.shop_id !== "string") continue;
+    if (record.member_role === "owner") {
+      return { shopId: record.shop_id, userId };
+    }
+    if (record.member_role !== "partner") continue;
+    const held = [
+      ...(Array.isArray(record.grants) ? record.grants : []),
+      ...(Array.isArray(record.pages) ? record.pages : []),
+    ];
+    if (wanted.some((grant) => held.includes(grant))) {
+      return { shopId: record.shop_id, userId };
+    }
+  }
+  return null;
+}
+
 export type R2MediaPorts = {
-  // Returns the caller's owned shop and user id, or null when unauthenticated.
-  owner(token: string): Promise<R2Caller | null>;
+  // Returns the caller's shop and user id when he may use this kind of media
+  // for this operation (the owner, or a partner holding its page), or null.
+  owner(token: string, kind: MediaKind, op: MediaOp): Promise<R2Caller | null>;
   // Issues a presigned URL for the already-derived object key.
   presign(args: {
     method: "GET" | "PUT";
@@ -179,7 +236,7 @@ export async function handleR2Media(
 
   let caller: R2Caller | null;
   try {
-    caller = await ports.owner(token);
+    caller = await ports.owner(token, kind, op);
   } catch {
     return reply(503, { code: "unavailable" });
   }

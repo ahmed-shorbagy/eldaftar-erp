@@ -56,6 +56,8 @@ language sql as $fn$
     ('traders', 'select public.search_traders_v1(null, 5, null)'),
     ('traders', 'select public.list_inventory_receipts_v1(null, null, null, 5, null)'),
     ('traders', 'select public.save_trader_v1(gen_random_uuid(), ''{"version":1,"kind":"trader"}''::jsonb)'),
+    -- «تسديد» (ADR 0056 decision 6) is behind the same page.
+    ('traders', 'select public.post_trader_payment_v1(gen_random_uuid(), ''{"version":1,"kind":"trader_payment","expected_day_id":"00000000-0000-4000-8000-000000000001","expected_day_version":"1","trader_id":"00000000-0000-4000-8000-000000000002","lines":[],"tenders":[{"method":"cash","piastres":"1"}]}''::jsonb)'),
     ('daily_notes', 'select public.list_daily_notes_date_v1(current_date, null, 5, null)'),
     ('daily_notes', 'select public.post_daily_note(gen_random_uuid(), ''{"version":1,"kind":"daily_note","business_day_id":"00000000-0000-4000-8000-000000000001","text":"x","attachment":null}''::jsonb)'),
     ('audit_trail', 'select public.list_shop_audit_trail_v1(null, null, null, 5)');
@@ -194,7 +196,7 @@ begin
     pg_temp.outcome('select public.get_inventory_item_grid_v1()'), 'accepted');
   perform pg_temp.expect('partner inventory totals stay with the inventory grant',
     pg_temp.outcome('select public.get_inventory_totals_v1(null, null)'), 'forbidden');
-  perform pg_temp.expect('partner edit of an operation stays owner-only',
+  perform pg_temp.expect('partner edit of an operation needs «تعديل أو مسح العمليات» (ADR 0056)',
     pg_temp.outcome('select public.post_ledger_trade_change_v1(gen_random_uuid(), gen_random_uuid(), ''edit'', ''{}''::jsonb, gen_random_uuid(), 1, null, null)'),
     'forbidden');
   select * into v_row from public.list_my_shop_accounts();
@@ -212,10 +214,16 @@ begin
   perform pg_temp.expect('partner note change stays owner-only',
     pg_temp.outcome('select public.post_daily_note_change_v1(gen_random_uuid(), gen_random_uuid(), ''edit'', ''x'')'),
     'forbidden');
-  perform pg_temp.expect('partner closing the day stays owner-only',
+  perform pg_temp.expect('partner without «تقفيل اليومية» does not close (ADR 0056)',
     pg_temp.outcome('select public.close_daily_ledger_day_v2(gen_random_uuid(), gen_random_uuid(), 1, ''{}''::jsonb)'),
     'forbidden');
-  perform pg_temp.expect('partner staff list stays owner-only',
+  -- Closing a day below zero (ADR 0056 decision 1) is the close: «تقفيل اليومية».
+  perform pg_temp.expect('partner without «تقفيل اليومية» does not close below zero',
+    pg_temp.outcome('select public.close_daily_ledger_day_v3(gen_random_uuid(), gen_random_uuid(), 1, ''{}''::jsonb, ''{"cash":[],"stock":[],"scrap":[]}''::jsonb)'),
+    'forbidden');
+  perform pg_temp.expect('partner without «تقفيل اليومية» does not read the balances below zero',
+    pg_temp.outcome('select public.get_closing_below_zero_v1()'), 'forbidden');
+  perform pg_temp.expect('partner without «الموظفون والصلاحيات» does not list the staff',
     pg_temp.outcome('select public.list_shop_staff_v1()'), 'forbidden');
 
   -- Taking pages away closes them again.

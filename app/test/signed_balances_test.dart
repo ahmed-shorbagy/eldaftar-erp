@@ -201,11 +201,11 @@ void main() {
     expect(figure('original_weight').milligrams, BigInt.from(-3790));
   });
 
-  // What closing does today when a balance is below zero (hosted check of
-  // 2026-11-24): the server closes only when the count equals the book, and
-  // the count fields take no number below zero. So the day stays open until
-  // the balance is back at zero or above. Whether that is what the owner
-  // wants is question 3 for him; nothing here was redesigned.
+  // A server that cannot name the balances below zero (an older server, or a
+  // failed read) keeps what closing did until 2026-11-27: the count fields
+  // take no number below zero and any difference stops the close. With the
+  // list, the owner is shown the message and «تخطي» closes the day (ADR 0056
+  // decision 1, `closing_below_zero_test.dart`).
   testWidgets('a day whose cash is below zero cannot be closed by a count', (
     tester,
   ) async {

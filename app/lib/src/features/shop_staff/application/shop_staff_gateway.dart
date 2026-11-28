@@ -30,6 +30,10 @@ enum ShopStaffFailure {
   invalidInput,
   identifierTaken,
   staffLimit,
+
+  /// A partner managing staff asked to give or take a grant or page he does
+  /// not hold, or «الموظفون والصلاحيات» (ADR 0056 decision 5, guards 3 and 4).
+  notHeld,
   rejected,
   invalidResponse,
 }
@@ -62,7 +66,9 @@ abstract class ShopStaffGateway {
     required Set<ShopPermission> grants,
   });
 
-  /// Replaces a partner's pages (ADR 0055). Grants are set apart.
+  /// Replaces everything a member holds beyond the six grants: a partner's
+  /// pages (ADR 0055, ADR 0056) and «تعديل أو مسح العمليات» for a partner or
+  /// an employee. Grants are set apart.
   Future<void> setPages({
     required String userId,
     required String key,

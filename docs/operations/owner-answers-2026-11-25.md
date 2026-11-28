@@ -107,7 +107,7 @@ The notes were read a second time, sentence by sentence, against the old app's p
 
 Later the same day, on the developer's go-ahead: «إضافة إلى المخزون» on a trader's account takes his weight item by item, a part entered keeps the alert and the whole weight clears it ([ADR 0054](../adr/0054-trader-weight-by-item.md)). After it: `flutter test` 2,103 passed and `supabase/tests/trader_weight_by_item_hosted.sql` ended `RESULT ok` on development.
 
-Left, with the reason for each in ADR 0053 («Not covered»): «وزنة التجار» after a trader is paid back; a partner's pages one by one; «إضافة أو تعديل نقدية» on the daily ledger, which he did not ask for; the word «متسلبة», which needs the note heard again; the editable weight of a bullion or coin line in the sale form.
+Left, with the reason for each in ADR 0053 («Not covered»): «وزنة التجار» after a trader is paid back; a partner's pages one by one; «إضافة أو تعديل نقدية» on the daily ledger, which he did not ask for; the word «متسلبة», which needs the note heard again; the editable weight of a bullion or coin line in the sale form (closed in section 6).
 
 Run: `dart format`, `dart analyze` (no issues), `flutter test` (2,086 passed), the hosted check `supabase/tests/owner_answers_2026_11_25_hosted.sql` on development (`RESULT ok`, rolled back), and a look at the count-only weight form at 320 and 1440 px in both themes from `app/test/inventory_capture_test.dart`. Not run: the emulator or a phone, the admin gates (the admin was not touched), the 24-11 hosted file in full. Nothing committed or pushed, and nothing sent to the owner.
 
@@ -128,3 +128,37 @@ What it found, and what was done the same day:
 After the fixes: `dart analyze` clean, `flutter test` 2,112 passed. The fixes were not run on the emulator again.
 
 Noticed there and left as it is: «الحسابات» shows raw timestamps and developer wording, and its two status chips look reversed in colour (the page waits for his review); the trader's receipt reads «استلام مخزون» in «سجل العمليات»; the open day in the test shop is a week old; «المزيد» has an «المساعدة» row.
+
+## 6. Audit of every request, 2026-11-25
+
+At the developer's request, every sentence of the voice notes of 2026-11-24 (ten) and the answers of 2026-11-25 (A1 to A9, B1 to B9) was checked against the code and against development, not against these records.
+
+| His words (note) | Where it is | Checked |
+| --- | --- | --- |
+| No «مفيش وزنة»; sale adds cash and takes the weight, purchase adds «الكسر» and takes the cash, «حتى لو بالسالب» (1, 10, A6) | Server (ADR 0051); every app request carries `X-Eldafttar-Signed-Balances` (only the media client does not, and it moves no balance) | Hosted, today: his example, a 1.5 g ring of 18 sold for 10,000 with none in stock, leaves the item at −1.50 g / −1 and adds 10,000; a 1.5 g ring bought with too little cash goes to «الكسر» 18 and takes cash below zero; an expense then takes it further below zero |
+| A purchase of a ring goes to «الكسر» whatever the karat (A6) | `_purchaseToScrap` in the trade form, karats 14 to 24 | Tests and the hosted run |
+| Three buttons above the table, in his order (2) | `inventory_screen.dart` | Code and widget tests |
+| Weight: operation, type, item, 18 and 21 in one table, 14 and 22 behind an option (2) | `WeightAdjustForm` | Code and tests |
+| «خصم» count starts at 0; «الكسر» has no count (A1, A8) | `WeightAdjustForm` | Code and tests |
+| Bullion and coins by count, weight = count × item weight (A9, B5) | `WeightAdjustForm`; **the sale and purchase form now too (fixed today)** | Tests |
+| Item: add or delete, then the type; bullion name tied to its weight; coin weight required; delete only at zero, with a message first; any item, built-in or his (A2) | `ItemEditForm`, `save_inventory_item_v1` | Hosted, today |
+| A deleted item leaves the closing count and everywhere (A2) | ADR 0053 decision 10 | Hosted, today |
+| Cash: «إنستا» or «كاش» as he chooses (A1) | `CashAdjustForm` | Code |
+| Table holds items only (3) | `inventory_item_grid_view.dart` | Code |
+| Coins a card of their own with count and weight, opening their items (3, 4, A3) | `inventory_item_grid.dart`, `_showFigureDetail` | Code and tests |
+| Cash card opens the methods like the daily ledger (5) | Same `showDetailSurface` and `LedgerCashBreakdown` as the ledger | Code |
+| Nothing under the table but «تنبيهات» (6, B9) | `inventory_screen.dart` | Code |
+| Cards عيار 14 / 22, كسر 14 / 22 / 24; «وزنة التجار» beside the total; «التحييف» to 14 to 24; card order; «إجمالي الوزن مع النقدية» and «(مع الكسر)» gone (7, B3) | `inventoryFigures`, `InventoryFigureCarousel` | Code and tests |
+| The card goes back to 21 on return (A4) | The chosen karat lives only in the page's state | Code |
+| Total = items, bullion, coins and scrap (A3); «الوزنة الأصلية» = total − «وزنة التجار» (B2); «وزنة التجار» = received from traders (A5) | `inventoryFigures`, `trader_received` | Hosted, today |
+| «تنبيهات»: closed, red count, «وزنة <التاجر> لم تضاف إلى المخزون», opens his account, «إضافة إلى المخزون» item by item, cleared when all is added (8, B7) | `InventoryAlerts`, ADR 0054 | Tests; hosted on 2026-11-25 |
+| Employee: ledger, sale and purchase only (B8) | Server and `hasPermission` | Hosted, today |
+| Partner: the owner removes pages one by one (B8) | ADR 0055 | Hosted on 2026-11-25 |
+| «سجل العمليات» unchanged (B1) | «إضافة مخزون», «خصم مخزون» back | Hosted, today |
+| Scrap to stock: karat, weight from «الكسر», one of his items, count (A7) | `scrap_to_stock_screen.dart` | Code |
+
+**Fixed today.** The sale and purchase form let him type over the weight of a bar or coin line and said «أوزان مقترحة — الوزن قابل للتعديل.». B5 says the weight «مش هتزيد أو هتقل عن كدا». A line made from the item picker now shows its weight locked, as the count times the item's weight; tapping it reopens the picker, and the form says «الوزن = العدد × وزن الصنف.». A purchase that goes to «الكسر» keeps a typed weight. Changed: `financial_trade_screen.dart`, `trade_nominal_picker.dart`, `batch2_trade_form_test.dart`.
+
+**Run today.** Development `xchapwvmvoefriqcxtvn`: every local migration is applied. `supabase/tests/owner_feedback_2026_11_24_hosted.sql`, with a new section 5b for his own examples, and `owner_answers_2026_11_25_hosted.sql`: both `RESULT ok`, rolled back, on the database as it is after `partner_pages`.
+
+**Still his to answer** (not built, not sent): [owner-questions-2026-11-25.ar.md](owner-questions-2026-11-25.ar.md).

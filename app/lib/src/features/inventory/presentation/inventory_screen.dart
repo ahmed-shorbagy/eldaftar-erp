@@ -167,18 +167,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
         ],
         _cash,
-        // What was received from traders; a server that does not send it
-        // yet leaves the weight the shop still holds for them.
-        traderWeights:
-            totals.traderReceived ??
-            [
-              for (final bucket in totals.buckets)
-                if (bucket.quantities.heldMilligrams > BigInt.zero)
-                  (
-                    karat: bucket.karat,
-                    milligrams: bucket.quantities.heldMilligrams,
-                  ),
-            ],
+        // What was taken from traders and not paid back (owner answer of
+        // 2026-11-27: paying a trader back takes it down).
+        traderWeights: totals.traderCardWeights,
       ),
       _figureOrder,
     );

@@ -45,8 +45,8 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
             grants.add(p);
           }
         }
-        // A partner's pages (ADR 0055); a page this build does not know is
-        // left out rather than refused.
+        // A partner's pages (ADR 0055, ADR 0056) and «تعديل أو مسح العمليات»;
+        // a value this build does not know is left out rather than refused.
         final pages = item['pages'];
         if (pages is List) {
           for (final g in pages) {
@@ -184,13 +184,13 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
     try {
       await _client
           .rpc(
-            'set_shop_staff_pages_v1',
+            'set_shop_staff_pages_v2',
             params: {
               'p_key': key,
               'p_user_id': memberUserId,
               'p_pages':
                   pages
-                      .intersection(kShopPagePermissions)
+                      .intersection(kExtraShopPermissions)
                       .map(shopPermissionToApi)
                       .toList()
                     ..sort(),
@@ -243,6 +243,7 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
     if (error.code == '42501' || message.contains('forbidden')) {
       return ShopStaffFailure.unauthorized;
     }
+    if (message.contains('grant_not_held')) return ShopStaffFailure.notHeld;
     return _code(
       message.contains('identifier_taken')
           ? 'identifier_taken'
@@ -261,6 +262,7 @@ class SupabaseShopStaffGateway implements ShopStaffGateway {
   static ShopStaffFailure _code(String? code) => switch (code) {
     'identifier_taken' => ShopStaffFailure.identifierTaken,
     'staff_limit' => ShopStaffFailure.staffLimit,
+    'grant_not_held' => ShopStaffFailure.notHeld,
     'invalid_input' || 'payload_mismatch' => ShopStaffFailure.invalidInput,
     'forbidden' || 'unauthenticated' => ShopStaffFailure.unauthorized,
     'shop_not_active' ||

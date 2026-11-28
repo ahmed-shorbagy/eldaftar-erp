@@ -155,7 +155,9 @@ final class PendingFinancialCommands implements FinancialCommandLocker {
 
   bool _matchesEnvelope(String key, String kind, Map<String, Object?> body) {
     if (kind == 'staff_close') {
-      return body.length == 3 &&
+      // A close that skipped balances below zero also carries their list.
+      return (body.length == 3 ||
+              (body.length == 4 && body['p_below_zero'] is Map)) &&
           body['p_key'] == key &&
           body['p_task_id'] is String &&
           isUuid(body['p_task_id'] as String) &&

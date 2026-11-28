@@ -104,8 +104,13 @@ void main() {
     final seller = LedgerControlAccess.of(
       _shop('employee', const {ShopPermission.sale}),
     );
+    // Every grant and page but «تقفيل اليومية», which since ADR 0056 decision
+    // 5 a partner may hold too (partner_owner_pages_test.dart).
     final partner = LedgerControlAccess.of(
-      _shop('partner', ShopPermission.values.toSet()),
+      _shop(
+        'partner',
+        ShopPermission.values.toSet()..remove(ShopPermission.dayClose),
+      ),
     );
     final fullEmployee = LedgerControlAccess.of(
       _shop('employee', ShopPermission.values.toSet()),
@@ -133,9 +138,10 @@ void main() {
     expect(partner.cashTransfer && partner.scrapToStock, isTrue);
     expect(partner.openDay || partner.closeDay, isFalse);
     // ADR 0055: «الملاحظات» is a page the owner may give a partner; this
-    // partner holds every grant, so he has it. Images stay the owner's.
+    // partner holds every grant, so he has it, and since ADR 0056 decision 5
+    // its images too.
     expect(partner.dailyNotes, isTrue);
-    expect(partner.noteImages, isFalse);
+    expect(partner.noteImages, isTrue);
     expect(partner.hidesShopBalances, isFalse);
 
     // Owner answer of 2026-11-25: an employee has sale and purchase only,

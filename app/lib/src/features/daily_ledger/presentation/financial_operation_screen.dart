@@ -41,7 +41,8 @@ class FinancialOperationScreen extends StatefulWidget {
     this.canSendInvoice = true,
   });
 
-  /// Trade edit and delete stay owner-only (20261108160100).
+  /// Editing and deleting: the owner, or a member holding «تعديل أو مسح
+  /// العمليات» and the grant of the operation's kind (ADR 0056 decision 4).
   final bool canChangeOperation;
 
   /// Invoice sharing needs the `invoice_send` grant (ADR 0033).

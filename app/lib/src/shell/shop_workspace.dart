@@ -575,44 +575,54 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
                 ..._morePages(),
-                if (widget.shop.isOwner) ...[
+                // Each entry follows its page: the owner, or a partner given
+                // it (ADR 0056 decision 5); the builders are null otherwise.
+                if (widget.profileBuilder != null ||
+                    widget.shopImageBuilder != null ||
+                    widget.paymentMethodsBuilder != null ||
+                    widget.staffBuilder != null ||
+                    widget.appearanceBuilder != null ||
+                    widget.messageBuilder != null) ...[
                   const SizedBox(height: AppTokens.spaceLg),
-                  _settingsGroup(
-                    title: 'إعدادات المتجر',
-                    children: [
-                      if (widget.profileBuilder != null)
-                        _link(
-                          'بيانات المتجر',
-                          Icons.store_mall_directory_outlined,
-                          _openProfile,
-                          key: const Key('workspace-shop-profile'),
-                        ),
-                      if (widget.shopImageBuilder != null)
-                        _link(
-                          'لوجو المحل',
-                          Icons.image_outlined,
-                          _openShopImage,
-                          key: const Key('workspace-shop-image'),
-                        ),
-                      if (widget.paymentMethodsBuilder != null)
-                        _link(
-                          'وسائل الدفع',
-                          Icons.payments_outlined,
-                          _openPaymentMethods,
-                          key: const Key('workspace-payment-methods'),
-                        ),
-                      if (widget.staffBuilder != null)
-                        _link(
-                          'الموظفون والصلاحيات',
-                          Icons.badge_outlined,
-                          _openStaff,
-                          key: const Key('workspace-shop-staff'),
-                        ),
-                    ],
-                  ),
+                  if (widget.profileBuilder != null ||
+                      widget.shopImageBuilder != null ||
+                      widget.paymentMethodsBuilder != null ||
+                      widget.staffBuilder != null)
+                    _settingsGroup(
+                      title: 'إعدادات المتجر',
+                      children: [
+                        if (widget.profileBuilder != null)
+                          _link(
+                            'بيانات المتجر',
+                            Icons.store_mall_directory_outlined,
+                            _openProfile,
+                            key: const Key('workspace-shop-profile'),
+                          ),
+                        if (widget.shopImageBuilder != null)
+                          _link(
+                            'لوجو المحل',
+                            Icons.image_outlined,
+                            _openShopImage,
+                            key: const Key('workspace-shop-image'),
+                          ),
+                        if (widget.paymentMethodsBuilder != null)
+                          _link(
+                            'وسائل الدفع',
+                            Icons.payments_outlined,
+                            _openPaymentMethods,
+                            key: const Key('workspace-payment-methods'),
+                          ),
+                        if (widget.staffBuilder != null)
+                          _link(
+                            'الموظفون والصلاحيات',
+                            Icons.badge_outlined,
+                            _openStaff,
+                            key: const Key('workspace-shop-staff'),
+                          ),
+                      ],
+                    ),
                   if (widget.appearanceBuilder != null ||
-                      (widget.shop.isOwner &&
-                          widget.messageBuilder != null)) ...[
+                      widget.messageBuilder != null) ...[
                     const SizedBox(height: AppTokens.spaceMd),
                     _settingsGroup(
                       title: 'الفاتورة',
@@ -648,8 +658,7 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                               onTap: _openAppearance,
                             ),
                           ),
-                        if (widget.shop.isOwner &&
-                            widget.messageBuilder != null)
+                        if (widget.messageBuilder != null)
                           _link(
                             'رسالة الفاتورة',
                             Icons.chat_outlined,
@@ -670,7 +679,8 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                       () => widget.onToggleTheme(theme.brightness),
                       key: const Key('workspace-theme-toggle'),
                     ),
-                    if (widget.shop.isOwner && widget.broadcastGateway != null)
+                    if (widget.shop.hasPermission(ShopPermission.broadcasts) &&
+                        widget.broadcastGateway != null)
                       _link(
                         _messagesLabel,
                         (widget.broadcastInbox?.unreadCount ?? 0) > 0
@@ -689,7 +699,9 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                               builder: (_) => HelpScreen(
                                 gateway: widget.helpGateway!,
                                 supportBuilder:
-                                    widget.shop.isOwner &&
+                                    widget.shop.hasPermission(
+                                          ShopPermission.support,
+                                        ) &&
                                         widget.supportGateway != null
                                     ? (_) => SupportScreen(
                                         gateway: widget.supportGateway!,
@@ -701,7 +713,8 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                         },
                         key: const Key('workspace-help'),
                       ),
-                    if (widget.shop.isOwner && widget.supportGateway != null)
+                    if (widget.shop.hasPermission(ShopPermission.support) &&
+                        widget.supportGateway != null)
                       _link(
                         'تواصل مع الدعم',
                         Icons.support_agent_outlined,
@@ -841,7 +854,8 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
           _openDebts,
           key: const Key('workspace-debts'),
         ),
-      if (widget.shop.isOwner && widget.closingStaffBuilder != null)
+      if (widget.shop.hasPermission(ShopPermission.dayClose) &&
+          widget.closingStaffBuilder != null)
         _link(
           'فريق عد التقفيل',
           Icons.fact_check_outlined,
@@ -871,7 +885,9 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
   Widget _withNotice(Widget child) {
     final notice = widget.subscriptionNotice;
     final announcement = widget.platformAnnouncement;
-    final broadcast = widget.shop.isOwner ? widget.broadcastBanner : null;
+    final broadcast = widget.shop.hasPermission(ShopPermission.broadcasts)
+        ? widget.broadcastBanner
+        : null;
     final banners = <Widget>[
       if (notice != null && widget.onDismissSubscriptionNotice != null)
         Padding(

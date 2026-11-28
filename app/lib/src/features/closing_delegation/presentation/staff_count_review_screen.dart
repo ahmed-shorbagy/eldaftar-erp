@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import '../../../theme/app_banner.dart';
 import '../../../theme/app_tokens.dart';
 import '../../../theme/cash_input.dart';
+import '../../../theme/message_tone.dart';
 import '../../daily_ledger/application/financial_gateway.dart';
 import '../../daily_ledger/application/opening_gateway.dart';
 import '../../daily_ledger/application/idempotency_key.dart';
 import '../../daily_ledger/application/pending_financial_command.dart';
 import '../../daily_ledger/data/pending_financial_command.dart';
-import '../../daily_ledger/domain/closing_count_observation.dart';
+import '../../daily_ledger/domain/closing_below_zero.dart';
 import '../../daily_ledger/domain/opening_catalog.dart';
 import '../../daily_ledger/domain/opening_issue.dart';
 import '../../daily_ledger/domain/quantities.dart';
+import '../../daily_ledger/presentation/closing_below_zero_dialog.dart';
 import '../../daily_ledger/presentation/ledger_form_fields.dart';
 import '../../daily_ledger/presentation/opening_copy.dart';
 import '../application/closing_delegation_gateway.dart';
@@ -48,8 +51,14 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
   DelegatedClosingTask? _task;
   FinancialDayState? _day;
   Map<String, Object?>? _cashReview;
+
+  /// The balances below zero he pressed «تخطي» on, for the count in review.
+  Map<String, Object?>? _skipped;
   PendingFinancialCommand? _pending;
   bool _loading = true, _busy = false, _unknown = false, _blocked = false;
+
+  /// True while the review reads what is below zero and shows its message.
+  bool _reviewing = false;
   int _readGeneration = 0;
   String? _message;
   @override
@@ -114,6 +123,8 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
           _cashReview = Map<String, Object?>.from(
             _pending!.body['p_cash'] as Map,
           );
+          final skipped = _pending!.body['p_below_zero'];
+          _skipped = skipped is Map ? Map<String, Object?>.from(skipped) : null;
           for (final entry in _cash.entries) {
             final raw = _cashReview![entry.key];
             final value = raw is String ? Piastres.parseWire(raw) : null;
@@ -140,28 +151,73 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
     }
   }
 
+  /// The skipped balances as lines; empty when a stored list cannot be read.
+  List<String> get _skippedLines {
+    final skipped = _skipped;
+    if (skipped == null) return const [];
+    try {
+      return belowZeroLines(ClosingBelowZero.parse(skipped));
+    } on FormatException {
+      return const [];
+    }
+  }
+
   bool get _current =>
       _task?.state == 'submitted' &&
       _day?.isOpen == true &&
       _task?.dayId == _day?.dayId &&
       _task?.dayVersion == '${_day?.dayVersion}';
-  void _review() {
-    if (!_current || !widget.canWrite() || _blocked) return;
+
+  /// What is below zero now. Empty when the server cannot say: the review
+  /// then refuses any difference, as before.
+  Future<ClosingBelowZero> _belowZero() async {
+    final gateway = widget.dayGateway;
+    if (gateway is! ClosingBelowZeroGateway) return ClosingBelowZero.none;
+    return await (gateway as ClosingBelowZeroGateway).closingBelowZero(
+          callerUserId: widget.userId,
+        ) ??
+        ClosingBelowZero.none;
+  }
+
+  Future<void> _review() async {
+    if (!_current || !widget.canWrite() || _blocked || _busy || _reviewing) {
+      return;
+    }
+    setState(() => _reviewing = true);
+    try {
+      await _reviewWith(await _belowZero());
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
+    }
+  }
+
+  Future<void> _reviewWith(ClosingBelowZero below) async {
+    if (!mounted || !_current) return;
     final cash = <String, Object?>{};
     for (final entry in _cash.entries) {
       final amount = Piastres.parsePounds(cashInputValue(entry.value.text));
-      if (amount is! Accepted<Piastres>) {
+      if (amount is Accepted<Piastres>) {
+        cash[entry.key] = amount.value.wire;
+      } else if (below.skipsCash(entry.key)) {
+        // A balance below zero cannot be counted; its field may stay empty.
+        cash[entry.key] = '0';
+      } else {
         setState(() => _message = 'أدخل النقد الفعلي لكل وسيلة.');
         return;
       }
-      cash[entry.key] = amount.value.wire;
+    }
+    // Owner answer of 2026-11-27: a message names what is below zero.
+    // «إلغاء» leaves him here; «تخطي» goes on with those balances as they are.
+    if (!below.isEmpty) {
+      final skip = await showBelowZeroDialog(context, below);
+      if (!mounted || !skip) return;
     }
     final observations = _task!.observations!;
-    if (!closingObservationsMatch({
-      'version': 2,
-      'cash': cash,
-      ...observations,
-    }, _day!.counts!)) {
+    if (!closingObservationsMatchSkipping(
+      {'version': 2, 'cash': cash, ...observations},
+      _day!.counts!,
+      below,
+    )) {
       setState(
         () => _message =
             'يوجد فرق في النقد أو العد عن الدفتر. لا يمكن التقفيل. راجع الفرق وسوِّه ثم اطلب عدّاً جديداً.',
@@ -170,6 +226,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
     }
     setState(() {
       _cashReview = cash;
+      _skipped = below.isEmpty ? null : below.wire;
       _message = null;
     });
   }
@@ -185,6 +242,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
             'p_key': '',
             'p_task_id': widget.taskId,
             'p_cash': _cashReview,
+            if (_skipped != null) 'p_below_zero': _skipped,
           },
         );
     final envelope =
@@ -198,12 +256,25 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
     try {
       await widget.store.save(widget.userId, widget.shopId, envelope);
       _pending = envelope;
-      final result = await widget.gateway.closeFromStaffCount(
-        userId: widget.userId,
-        key: envelope.key,
-        taskId: widget.taskId,
-        cash: Map<String, Object?>.from(envelope.body['p_cash'] as Map),
-      );
+      final skipped = envelope.body['p_below_zero'];
+      final dayGateway = widget.dayGateway;
+      final result = skipped is Map && dayGateway is ClosingBelowZeroGateway
+          ? await (dayGateway as ClosingBelowZeroGateway)
+                .closeFromStaffCountSkipping(
+                  userId: widget.userId,
+                  key: envelope.key,
+                  taskId: widget.taskId,
+                  cash: Map<String, Object?>.from(
+                    envelope.body['p_cash'] as Map,
+                  ),
+                  belowZero: Map<String, Object?>.from(skipped),
+                )
+          : await widget.gateway.closeFromStaffCount(
+              userId: widget.userId,
+              key: envelope.key,
+              taskId: widget.taskId,
+              cash: Map<String, Object?>.from(envelope.body['p_cash'] as Map),
+            );
       if (!mounted) return;
       if (result is FinancialCommitted) {
         await widget.store.clear(widget.userId, widget.shopId, envelope.key);
@@ -212,12 +283,17 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
           result is FinancialCountMismatch) {
         await widget.store.clear(widget.userId, widget.shopId, envelope.key);
         if (mounted) {
+          final changed =
+              result is FinancialRejected &&
+              result.code == 'below_zero_changed';
           setState(() {
             _pending = null;
             _cashReview = null;
+            _skipped = null;
             _unknown = false;
-            _message =
-                'لم يُقبل التقفيل. تغيّر يوم العمل أو لا يطابق العد الدفتر. حدّث قبل المحاولة.';
+            _message = changed
+                ? 'تغيّرت الأرصدة التي بالسالب. راجع النقد والعد لعرضها من جديد. لم تُقفل اليومية.'
+                : 'لم يُقبل التقفيل. تغيّر يوم العمل أو لا يطابق العد الدفتر. حدّث قبل المحاولة.';
           });
         }
       } else {
@@ -325,10 +401,21 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
                     const Text(
                       'تمت مطابقة العد والنقد المدخلين مع الدفتر. وزن المخزون الفارغ لم يُقَس. سيُغلق يوم العمل دون تغيير أرصدة النقد أو الذهب، مع تسجيل الموظف والمالك في التدقيق.',
                     ),
+                  if (_cashReview != null && _skippedLines.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: AppBanner(
+                        key: const Key('owner-staff-below-zero-review'),
+                        tone: MessageTone.warning,
+                        title: 'أرصدة بالسالب تبقى كما هي لليوم التالي',
+                        message: _skippedLines.join('\n'),
+                      ),
+                    ),
                   if (_pending == null)
                     FilledButton(
                       key: const Key('owner-staff-close'),
-                      onPressed: _busy || _loading || !widget.canWrite()
+                      onPressed:
+                          _busy || _reviewing || _loading || !widget.canWrite()
                           ? null
                           : _cashReview == null
                           ? _review
@@ -343,7 +430,10 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => setState(() => _cashReview = null),
+                          : () => setState(() {
+                              _cashReview = null;
+                              _skipped = null;
+                            }),
                       child: const Text('تعديل النقد'),
                     ),
                 ],
