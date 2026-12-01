@@ -1,5 +1,16 @@
 # ElDafttar UI theme contract
 
+## The owner's notes of 2026-11-30
+
+From [ADR 0057](adr/0057-owner-feedback-2026-11-30.md). No token, palette or shared component changed.
+
+- **WhatsApp-group pill.** Each card on «بيانات العملاء» carries an outlined pill at the end of its own row, under the name and number and above the karat strip: «لم يتم تسجيله في جروب الواتساب» in the `error` role or «تم تسجيله في جروب الواتساب» in the `tertiary` (success) role, for the outline and the label alike, in `labelLarge`. It is 36 pixels high with a padded 48-pixel tap target. While the server saves it shows a 14-pixel progress mark before the label and keeps its colour; it changes colour only on the server's answer. It replaces the small «في الجروب» tag on the card.
+- **Invoice dialog.** After the PDF step a tonal «إرسال رسالة الفاتورة على واتساب» button sits between the primary «إرسال الفاتورة PDF على واتساب» and the outlined «PDF للطباعة أو المشاركة», full width and 48 pixels high like them. The status sentence under the buttons names the step that is open.
+- **Ledger header.** The third line of the header is today's date with its weekday («الاثنين 30 نوفمبر 2026») in the same `bodySmall` `onSurfaceVariant` style as before.
+- **Purchase of a bar or a coin.** The second sheet is gone. The outlined answer reads «لا، تُحسب كسر عيار 24» (21 for a coin), and the «العيار» field of the resulting «كسر» line is disabled.
+- **Invoice PDF.** Typography and layout are unchanged; a stand-alone «م» or «ص» is now drawn from its own glyph.
+- Checked from captures in Arabic RTL, light and dark: the customer card at 320, 390 and 1440 px, the dialog, the header and the purchase sheet at 390 px (`app/test/owner_feedback_2026_11_30_capture_test.dart`), and the pill at a 130 % font at the three widths (`app/test/owner_feedback_2026_11_30_customers_test.dart`). Not seen on a phone.
+
 ## Closing below zero and «تسديد» — 2026-11-27
 
 From the owner's answers of 2026-11-27 ([ADR 0056](adr/0056-owner-answers-2026-11-27.md)). No token, palette or shared component changed.

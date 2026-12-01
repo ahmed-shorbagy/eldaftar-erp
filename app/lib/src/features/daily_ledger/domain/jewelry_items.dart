@@ -93,3 +93,10 @@ List<String> shopJewelryItems(
   alsoKnown.forEach(offer);
   return items;
 }
+
+/// The scrap karat a bought bar or coin is booked at when the shop does not
+/// add it to its bars or coins.
+///
+/// Owner, 2026-11-30: a bar «بتكون إجباري كسر عيار ٢٤، لأن السبايك كلها عيار
+/// ٢٤» and a coin «بتروح إجباري في كسر الـ ٢١». The form never asks.
+int purchaseScrapKarat(String category) => category == 'coin' ? 21 : 24;

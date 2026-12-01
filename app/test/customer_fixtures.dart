@@ -110,6 +110,9 @@ class FakeCustomers implements CustomerGateway {
       row['is_vip'] = p['is_vip'];
       row['has_open_request'] = p['has_open_request'];
     }
+    if (p['in_whatsapp_group'] != null) {
+      row['in_whatsapp_group'] = p['in_whatsapp_group'];
+    }
     if (kind == 'customer_archive') row['status'] = 'archived';
     if (kind == 'customer_restore') row['status'] = 'active';
     String? noteId, linkId;

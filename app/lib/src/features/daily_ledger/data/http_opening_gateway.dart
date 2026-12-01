@@ -168,6 +168,11 @@ const _errorCodes = <String>{
 /// a request that carries it; older builds keep the old refusal.
 const signedBalancesHeader = 'X-Eldafttar-Signed-Balances';
 
+/// Tells the server this build shows a customer name written in Latin
+/// letters as it was typed (ADR 0057). Older builds refuse such a name, so
+/// without the header the server sends it as «عميل» followed by the name.
+const customerNamesHeader = 'X-Eldafttar-Customer-Names';
+
 class HttpOpeningGateway
     implements
         OpeningGateway,
@@ -292,6 +297,7 @@ class HttpOpeningGateway
               headers: {
                 'apikey': _publishableKey,
                 signedBalancesHeader: '1',
+                customerNamesHeader: '1',
                 'Authorization': 'Bearer $token',
                 'Content-Type': 'application/json',
               },
@@ -1552,6 +1558,7 @@ class HttpOpeningGateway
     );
     request.headers['apikey'] = _publishableKey;
     request.headers[signedBalancesHeader] = '1';
+    request.headers[customerNamesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.headers['Accept'] = 'application/json';
     final response = await _client
@@ -1826,6 +1833,7 @@ class HttpOpeningGateway
     );
     request.headers['apikey'] = _publishableKey;
     request.headers[signedBalancesHeader] = '1';
+    request.headers[customerNamesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.headers['Content-Type'] = 'application/json';
     request.headers['Accept'] = 'application/json';
@@ -2287,6 +2295,7 @@ class HttpOpeningGateway
     request.headers.addAll(headers);
     request.headers['apikey'] = _publishableKey;
     request.headers[signedBalancesHeader] = '1';
+    request.headers[customerNamesHeader] = '1';
     request.headers['Authorization'] = 'Bearer $token';
     request.bodyBytes = body;
     return _client

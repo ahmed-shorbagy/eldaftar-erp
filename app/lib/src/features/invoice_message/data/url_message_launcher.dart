@@ -15,8 +15,11 @@ final class UrlMessageLauncher implements MessageLauncher {
   Future<MessageLaunch> launch(Uri uri) async {
     final phone = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
     final text = uri.queryParameters['text'] ?? '';
+    // Without a number WhatsApp asks the owner to choose the chat.
     final direct = Uri.parse(
-      'whatsapp://send?phone=$phone&text=${Uri.encodeComponent(text)}',
+      phone.isEmpty
+          ? 'whatsapp://send?text=${Uri.encodeComponent(text)}'
+          : 'whatsapp://send?phone=$phone&text=${Uri.encodeComponent(text)}',
     );
     try {
       if (await open(direct, mode: LaunchMode.externalNonBrowserApplication)) {

@@ -194,6 +194,7 @@ begin
     raise exception 'archived_phone_created_or_linked';
   end if;
 
+  -- Owner, 2026-11-30 (ADR 0057): a name typed in Latin letters is kept.
   v_latin := pg_temp.trade(
     'd3300000-0000-4000-8000-000000000021', 'sale', 'Ahmed', '01198765432'
   );
@@ -201,15 +202,48 @@ begin
     select 1 from public.customers as customer
     join public.customer_phones as phone on phone.customer_id = customer.id
     where customer.shop_id = v_shop
-      and customer.display_name = 'عميل 01198765432'
+      and customer.display_name = 'Ahmed'
       and phone.normalized_number = '+201198765432'
       and phone.raw_number = '01198765432'
   ) or not exists (
     select 1 from public.customer_operation_links
     where operation_id = v_latin and status = 'active'
   ) then
-    raise exception 'latin_name_not_rewritten';
+    raise exception 'latin_name_not_kept';
   end if;
+
+  -- A sale with a phone and no name still gets the placeholder, and the
+  -- next sale to that phone that has a name gives the file its name.
+  perform pg_temp.trade(
+    'd3300000-0000-4000-8000-000000000041', 'sale', '', '01277776666'
+  );
+  select customer.id, customer.display_name into v_customer, v_name
+  from public.customers as customer
+  join public.customer_phones as phone on phone.customer_id = customer.id
+  where customer.shop_id = v_shop and phone.normalized_number = '+201277776666';
+  if v_name is distinct from 'عميل 01277776666' then
+    raise exception 'nameless_capture_wrong %', v_name;
+  end if;
+  perform pg_temp.trade(
+    'd3300000-0000-4000-8000-000000000042', 'sale', 'Nour', '01277776666'
+  );
+  if (select display_name from public.customers where id = v_customer)
+      is distinct from 'Nour'
+    or (select count(*) from public.customers as customer
+        join public.customer_phones as phone on phone.customer_id = customer.id
+        where phone.normalized_number = '+201277776666'
+          and customer.shop_id = v_shop) <> 1 then
+    raise exception 'placeholder_not_named';
+  end if;
+  -- A name the owner already has is never replaced by a later sale.
+  perform pg_temp.trade(
+    'd3300000-0000-4000-8000-000000000043', 'sale', 'Mona', '01277776666'
+  );
+  if (select display_name from public.customers where id = v_customer)
+      is distinct from 'Nour' then
+    raise exception 'named_file_renamed';
+  end if;
+  insert into capture_ops values ('named_later', v_customer);
 
   -- Trade accepts 7–15 digits; Egypt normalize rejects 1234567. Sale must still commit.
   v_invalid := pg_temp.trade('d3300000-0000-4000-8000-000000000022', 'sale', '', '1234567');
@@ -424,6 +458,49 @@ end;
 $other$;
 
 reset role;
+
+-- ADR 0057: the rename is in the file's history, older builds still read a
+-- Latin name, and the hand-typed name rule matches.
+do $names$
+declare
+  v_customer uuid := (select operation_id from capture_ops where name = 'named_later');
+  v_row public.customers%rowtype;
+  v_failed boolean := false;
+begin
+  if (select count(*) from public.customer_events
+      where customer_id = v_customer and event_type = 'edited'
+        and payload ->> 'source' = 'auto'
+        and payload ->> 'display_name' = 'Nour'
+        and payload #>> '{before,display_name}' = 'عميل 01277776666') <> 1 then
+    raise exception 'rename_not_recorded';
+  end if;
+  select * into v_row from public.customers where id = v_customer;
+  perform set_config('request.headers', '{}', true);
+  if private.customer_view(v_row, 'Africa/Cairo') ->> 'display_name'
+      is distinct from 'عميل Nour' then
+    raise exception 'older_build_name_wrong';
+  end if;
+  perform set_config('request.headers', '{"x-eldafttar-customer-names":"1"}', true);
+  if private.customer_view(v_row, 'Africa/Cairo') ->> 'display_name'
+      is distinct from 'Nour' then
+    raise exception 'current_build_name_wrong';
+  end if;
+  perform set_config('request.headers', '', true);
+  if private.customer_name('"Nour"'::jsonb) <> 'Nour'
+    or private.customer_name('"منى"'::jsonb) <> 'منى' then
+    raise exception 'typed_name_refused';
+  end if;
+  begin
+    perform private.customer_name('"0100 123"'::jsonb);
+  exception when others then
+    v_failed := sqlerrm = 'invalid_name';
+  end;
+  if not v_failed then
+    raise exception 'digits_accepted_as_name';
+  end if;
+end;
+$names$;
+
 do $other_isolation$
 begin
   if (select count(*) from public.customer_phones

@@ -26,11 +26,14 @@ String? normalizeCustomerPhone(String raw) {
   return value;
 }
 
+/// A name holds at least one Arabic or Latin letter. Owner, 2026-11-30: a
+/// customer typed as «Nour» on a sale lost his name in «بيانات العملاء»
+/// because only Arabic letters counted (ADR 0057).
 bool validCustomerName(String value) =>
     value == value.trim() &&
     value.isNotEmpty &&
     value.runes.length <= 200 &&
-    RegExp(r'[ء-ي]').hasMatch(value) &&
+    RegExp(r'[ء-يA-Za-z]').hasMatch(value) &&
     !RegExp(r'[\x00-\x1f\x7f]').hasMatch(value);
 bool validCustomerNote(String value) =>
     value == value.trim() &&

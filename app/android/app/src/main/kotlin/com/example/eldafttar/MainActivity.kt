@@ -46,7 +46,6 @@ class MainActivity : FlutterActivity() {
                 }
                 val path = call.argument<String>("path")
                 val phone = call.argument<String>("phone")
-                val text = call.argument<String>("text") ?: ""
                 val invoices = File(cacheDir, "invoices")
                 val file = path?.let { File(it) }
                 if (file == null ||
@@ -61,11 +60,13 @@ class MainActivity : FlutterActivity() {
                     "$packageName.invoicefiles",
                     file,
                 )
+                // The invoice goes alone: WhatsApp keeps only one of a
+                // document and a text sent in one intent. The message is
+                // opened afterwards as its own step.
                 fun send(packageName: String) {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "application/pdf"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_TEXT, text)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         if (phone != null) putExtra("jid", "$phone@s.whatsapp.net")
                         setPackage(packageName)

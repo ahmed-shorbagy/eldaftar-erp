@@ -1,4 +1,5 @@
 import '../../../theme/shop_clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -17,6 +18,19 @@ enum BrandedInvoiceOutput { print, image }
 /// Frozen render-v1 editions keep their palette. New editions support cream
 /// paper and an explicit dark/gold template. A required missing logo throws.
 Future<Uint8List> buildBrandedInvoicePdf(
+  BrandedInvoiceDocument document, {
+  Uint8List? logoBytes,
+  BrandedInvoiceOutput output = BrandedInvoiceOutput.print,
+}) async => (await composeBrandedInvoicePdf(
+  document,
+  logoBytes: logoBytes,
+  output: output,
+)).save();
+
+/// The laid-out invoice before it is saved. Tests save it and then read the
+/// fonts it embedded.
+@visibleForTesting
+Future<pw.Document> composeBrandedInvoicePdf(
   BrandedInvoiceDocument document, {
   Uint8List? logoBytes,
   BrandedInvoiceOutput output = BrandedInvoiceOutput.print,
@@ -74,7 +88,7 @@ Future<Uint8List> buildBrandedInvoicePdf(
         ),
       ),
     );
-    return pdf.save();
+    return pdf;
   }
   pdf.addPage(
     pw.MultiPage(
@@ -110,7 +124,7 @@ Future<Uint8List> buildBrandedInvoicePdf(
       build: (_) => body.widgets(compactFooter: false),
     ),
   );
-  return pdf.save();
+  return pdf;
 }
 
 final class _Style {

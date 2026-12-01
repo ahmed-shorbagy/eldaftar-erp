@@ -1,5 +1,6 @@
 import '../../../theme/shop_clock.dart';
 import '../../../theme/amount_format.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -8,6 +9,15 @@ import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 import '../../../theme/app_tokens.dart';
 import '../../../theme/pdf_arabic.dart';
+
+/// The name the customer sees on the shared invoice file.
+///
+/// Owner, 2026-11-30: «عاوز أشيل اللي هي بيبان الدفتر إنفويس، أنا عاوز
+/// أخليها الفاتورة بس».
+const invoiceFileName = 'الفاتورة.pdf';
+
+/// The name of the fixed original document when the owner exports it.
+const originalDocumentFileName = 'المستند الأصلي.pdf';
 
 /// A stable customer copy of one confirmed server operation. No client draft is used.
 bool validConfirmedInvoiceFacts(
@@ -30,6 +40,13 @@ bool validConfirmedInvoiceFacts(
 }
 
 Future<Uint8List> buildConfirmedOperationPdf(
+  Map<String, Object?> operation,
+) async => (await composeConfirmedOperationPdf(operation)).save();
+
+/// The laid-out document before it is saved. Tests save it and then read the
+/// fonts it embedded.
+@visibleForTesting
+Future<pw.Document> composeConfirmedOperationPdf(
   Map<String, Object?> operation,
 ) async {
   final kind = operation['kind'];
@@ -153,7 +170,7 @@ Future<Uint8List> buildConfirmedOperationPdf(
       ],
     ),
   );
-  return document.save();
+  return document;
 }
 
 pw.Widget _row(String label, String value, PdfColor ink) => pw.Padding(

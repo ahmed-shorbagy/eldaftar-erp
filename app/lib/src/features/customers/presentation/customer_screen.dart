@@ -22,7 +22,7 @@ import 'customer_overview_header.dart';
 import 'customer_whatsapp_icon.dart';
 
 String customerError(String? code) => switch (code) {
-  'invalid_name' => 'أدخل اسم العميل بالعربية.',
+  'invalid_name' => 'أدخل اسم العميل بحروف عربية أو إنجليزية.',
   'invalid_phone' =>
     'أدخل رقم هاتف صحيحًا؛ أضف رمز الدولة للأرقام غير المصرية.',
   'duplicate_phone' => 'رقم الهاتف مكرر في هذا الملف.',
@@ -134,6 +134,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
       _syncQueued = false,
       _accessLost = false;
   String? _error, _cursor, _candidateCursor, _editId, _selectedId;
+
+  /// The card whose WhatsApp-group pill is waiting for the server.
+  String? _groupBusyId;
   BigInt? _editVersion;
   List<CustomerRecord> _items = [];
   List<Map<String, Object?>> _candidates = [];
@@ -456,6 +459,66 @@ class _CustomerScreenState extends State<CustomerScreen> {
       _syncQueued = false;
       if (result.pending == null) _reload();
     }
+  }
+
+  /// One tap on the card's pill switches the customer's place in the shop's
+  /// WhatsApp group (owner, 2026-11-30: «أدوس عليه بس يغير اللون وخلاص»). The
+  /// colour changes when the server has saved it; the list is read again so
+  /// the «جروب الواتساب» filter shows the customer or lets him go.
+  Future<void> _toggleWhatsappGroup(CustomerRecord c) async {
+    if (_blocked) return;
+    final e = _epoch;
+    final stamp = _sessionStamp();
+    setState(() {
+      _busy = true;
+      _groupBusyId = c.id;
+      _error = null;
+    });
+    final result = await _flow.submit(
+      widget.userId,
+      widget.shopId,
+      (widget.newKey ?? newIdempotencyKey)(),
+      {
+        'version': 1,
+        'kind': 'customer_status',
+        'customer_id': c.id,
+        'expected_version': c.version.toString(),
+        'is_vip': c.vip,
+        'has_open_request': c.openRequest,
+        'in_whatsapp_group': !c.inWhatsappGroup,
+      },
+    );
+    if (!mounted || e != _epoch) return;
+    if (stamp == null || stamp != _sessionStamp() || !_canContact) {
+      setState(() {
+        _busy = false;
+        _groupBusyId = null;
+        _failure(const CustomerReadException('session_expired'));
+      });
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _groupBusyId = null;
+      _pending = result.pending;
+      _error = result.error;
+      if ({
+        'session_expired',
+        'forbidden',
+        'unauthenticated',
+      }.contains(result.error)) {
+        _failure(CustomerReadException(result.error));
+      }
+    });
+    if (result.receipt == null && result.pending == null) {
+      AppMessages.error(
+        context,
+        customerError(result.error),
+        id: 'customer-whatsapp-group',
+      );
+    }
+    _syncQueued = false;
+    if (!_accessLost) await _reload();
   }
 
   void _apply(CustomerOutcome result) {
@@ -1130,6 +1193,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
           onCall: _contactable(c, CustomerContactAction.dialer)
               ? () => _prepareContact(c, CustomerContactAction.dialer)
               : null,
+          onToggleWhatsappGroup: _blocked || c.archived
+              ? null
+              : () => _toggleWhatsappGroup(c),
+          whatsappGroupBusy: _groupBusyId == c.id,
         ),
       if (_cursor != null)
         _action(

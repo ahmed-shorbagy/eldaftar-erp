@@ -581,7 +581,8 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
   Future<void> _exportLegacy({required bool share}) async {
     await _handoff(
       name: 'المستند الأصلي الثابت',
-      filename: 'eldaftar-original-${widget.operationId}.pdf',
+      storeName: 'eldaftar-original-${widget.operationId}.pdf',
+      filename: originalDocumentFileName,
       share: share,
       produce: () async {
         final fresh = await _freshOperation();
@@ -612,7 +613,8 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
   }) async {
     await _handoff(
       name: 'نسخة موسومة · إصدار $edition',
-      filename: 'eldaftar-branded-${widget.operationId}-e$edition.pdf',
+      storeName: 'eldaftar-branded-${widget.operationId}-e$edition.pdf',
+      filename: invoiceFileName,
       share: share,
       produce: () async {
         final copy = await _freshEdition(edition, hash);
@@ -668,8 +670,11 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
     );
   }
 
+  /// [storeName] is the private temporary copy; [filename] is the name the
+  /// owner and the customer see.
   Future<void> _handoff({
     required String name,
+    required String storeName,
     required String filename,
     required bool share,
     required Future<Uint8List?> Function() produce,
@@ -683,7 +688,7 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
         await _drop('لم يعد الوصول متاحًا. أُلغيت المعاينة.');
         return;
       }
-      await widget.copies.write(filename, bytes);
+      await widget.copies.write(storeName, bytes);
       if (!widget.canRead()) {
         await _drop('لم يعد الوصول متاحًا. أُلغيت المعاينة.');
         return;

@@ -102,6 +102,10 @@ class _ItemEntry {
   String category;
   bool customName = false;
   bool countFromPicker = false;
+
+  /// A bought bar or coin booked as scrap: its karat is fixed (24 or 21)
+  /// and the form does not let it be changed.
+  bool karatForced = false;
   String? originalMilligrams;
   int karat;
   final TextEditingController name;
@@ -1757,7 +1761,9 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
               OutlinedButton(
                 key: const Key('purchase-stock-no'),
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('لا، تُحسب كسر'),
+                child: Text(
+                  'لا، تُحسب كسر عيار ${purchaseScrapKarat(originalCategory)}',
+                ),
               ),
             ],
           ),
@@ -1765,45 +1771,13 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
       ),
     );
     if (!mounted || keep == null || keep || !_items.contains(line)) return;
-
-    final karat = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: false,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppTokens.spaceMd),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'اختر عيار الكسر',
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppTokens.spaceMd),
-              Wrap(
-                spacing: AppTokens.spaceSm,
-                runSpacing: AppTokens.spaceSm,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final value in const [24, 21, 22, 18, 14])
-                    ActionChip(
-                      key: Key('purchase-scrap-karat-$value'),
-                      label: Text('$value'),
-                      onPressed: () => Navigator.pop(context, value),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || karat == null || !_items.contains(line)) return;
+    // Owner, 2026-11-30: «السبايك كلها عيار ٢٤» and a coin goes «إجباري في
+    // كسر الـ ٢١». The karat is never asked.
+    final karat = purchaseScrapKarat(originalCategory);
     setState(() {
       line.category = 'scrap';
       line.karat = karat;
+      line.karatForced = true;
       line.name.text = 'كسر';
       line.count.clear();
       line.countFromPicker = false;
@@ -2342,8 +2316,10 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                     for (final karat in karats)
                       DropdownMenuItem(value: karat, child: Text('$karat')),
                   ],
-                  onChanged: (value) =>
-                      setState(() => row.karat = value ?? row.karat),
+                  onChanged: row.karatForced
+                      ? null
+                      : (value) =>
+                            setState(() => row.karat = value ?? row.karat),
                 )
               else
                 LedgerFieldPair(
@@ -2356,10 +2332,12 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                       for (final karat in karats)
                         DropdownMenuItem(value: karat, child: Text('$karat')),
                     ],
-                    onChanged: (value) {
-                      setState(() => row.karat = value ?? row.karat);
-                      row.priceFocus.requestFocus();
-                    },
+                    onChanged: row.karatForced
+                        ? null
+                        : (value) {
+                            setState(() => row.karat = value ?? row.karat);
+                            row.priceFocus.requestFocus();
+                          },
                   ),
                   second: TextField(
                     key: Key('trade-line-price-$index'),

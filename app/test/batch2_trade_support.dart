@@ -528,11 +528,10 @@ Future<void> keepPurchaseAsStock(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Turns a confirmed coin/bullion purchase line into scrap at [karat].
-Future<void> bookPurchaseAsScrap(WidgetTester tester, int karat) async {
+/// Turns a bought coin or bar into scrap. The karat is forced (21 for a
+/// coin, 24 for a bar), so no karat sheet follows.
+Future<void> bookPurchaseAsScrap(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('purchase-stock-no')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(Key('purchase-scrap-karat-$karat')));
   await tester.pumpAndSettle();
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -47,6 +48,7 @@ Future<bool?> showInvoicePdfShareDialog({
   Listenable? invalidations,
   InvoiceShare? share,
   InvoiceWhatsappShare? whatsapp,
+  MessageLauncher? messageLauncher,
 }) => showDialog<bool>(
   context: context,
   barrierDismissible: false,
@@ -60,6 +62,7 @@ Future<bool?> showInvoicePdfShareDialog({
     invalidations: invalidations,
     share: share,
     whatsapp: whatsapp,
+    messageLauncher: messageLauncher,
   ),
 );
 
@@ -75,7 +78,7 @@ String invoiceFactsFingerprint(Map<String, Object?> operation) => jsonEncode({
   'payload': operation['payload'],
 });
 
-enum _Action { whatsapp, pdf, legacy, confirm, check }
+enum _Action { whatsapp, message, pdf, legacy, confirm, check }
 
 class InvoicePdfShareDialog extends StatefulWidget {
   const InvoicePdfShareDialog({
@@ -89,6 +92,7 @@ class InvoicePdfShareDialog extends StatefulWidget {
     this.invalidations,
     this.share,
     this.whatsapp,
+    this.messageLauncher,
   });
   final FinancialGateway gateway;
   final String userId, shopId, operationId;
@@ -96,6 +100,9 @@ class InvoicePdfShareDialog extends StatefulWidget {
   final Listenable? invalidations;
   final InvoiceShare? share;
   final InvoiceWhatsappShare? whatsapp;
+
+  /// Opens the customer's chat with the invoice message typed in.
+  final MessageLauncher? messageLauncher;
   @override
   State<InvoicePdfShareDialog> createState() => _InvoicePdfShareDialogState();
 }
@@ -107,7 +114,8 @@ final class _Brand {
   final String fingerprint;
 }
 
-class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
+class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog>
+    with WidgetsBindingObserver {
   Map<String, Object?>? _operation;
   bool _loading = false, _opened = false, _confirmed = false;
   bool _failed = false, _messageIsError = false;
@@ -119,19 +127,48 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
   _Brand? _brand;
   int _accessEpoch = 0;
 
+  /// The invoice message waiting to be sent after the PDF, and the chat
+  /// it goes to. WhatsApp keeps only one of a document and a text handed
+  /// over together, so the message is its own step (owner, 2026-11-30:
+  /// «الرسالة اللي بتتبعت مع كل فاتورة ناقصة»).
+  String? _messageBody, _messagePhone;
+  bool _messageDue = false, _leftForWhatsapp = false;
+
   bool get _idle => !_loading && _busy == null;
 
   @override
   void initState() {
     super.initState();
     widget.invalidations?.addListener(_invalidate);
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
     widget.invalidations?.removeListener(_invalidate);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Coming back from WhatsApp after the PDF opens the message once, so
+  /// one press sends both. The button stays for a second try.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _leftForWhatsapp = true;
+    } else if (state == AppLifecycleState.resumed &&
+        _messageDue &&
+        _leftForWhatsapp) {
+      unawaited(_openMessage());
+    }
+  }
+
+  void _forgetMessage() {
+    _messageBody = null;
+    _messagePhone = null;
+    _messageDue = false;
   }
 
   /// Sync ticks after the sale are expected. Only lost access clears the
@@ -143,6 +180,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
       _operation = null;
       _brand = null;
       _opened = false;
+      _forgetMessage();
       _say('انتهت صلاحية الوصول إلى هذه الفاتورة.', error: true);
     });
   }
@@ -184,6 +222,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
         _operation = value;
         _failed = false;
         _opened = false;
+        _forgetMessage();
         _say(null);
         final payload = pending?.body['p_payload'];
         _presentationPending =
@@ -358,6 +397,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
           _operation = fresh;
           _brand = null;
           _opened = false;
+          _forgetMessage();
           _say('تغيّرت الفاتورة. راجع البيانات ثم أعد المشاركة.', error: true);
         });
         return;
@@ -371,11 +411,12 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
           _operation = checked;
           _brand = null;
           _opened = false;
+          _forgetMessage();
           _say('تغيّرت الفاتورة. راجع البيانات ثم أعد المشاركة.', error: true);
         });
         return;
       }
-      final filename = 'eldaftar-invoice-${fresh['shop_sequence']}.pdf';
+      const filename = invoiceFileName;
       if (action == _Action.whatsapp) {
         await _handoffWhatsapp(pdf, filename, fresh);
         return;
@@ -410,7 +451,10 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
     }
   }
 
-  Future<String> _messageText() async {
+  /// The message for this invoice from the shop's saved text. Empty when
+  /// this connection has no invoice message; null when it could not be
+  /// prepared, which the dialog says instead of sending nothing in silence.
+  Future<String?> _messageText() async {
     final gateway = widget.gateway;
     if (gateway is! InvoiceMessageGateway) return '';
     final messages = gateway as InvoiceMessageGateway;
@@ -432,10 +476,10 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
           source.profile.template,
         ).render(source.operation);
       } catch (_) {
-        return '';
+        return null;
       }
     } catch (_) {
-      return '';
+      return null;
     }
   }
 
@@ -448,9 +492,12 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
     final phone = payload is Map
         ? messageWhatsappPhone(payload['customer_phone'])
         : null;
-    final text = await _messageText();
+    final prepared = await _messageText();
+    final text = prepared ?? '';
     if (!mounted || !widget.canRead()) return;
+    final windows = defaultTargetPlatform == TargetPlatform.windows;
     final box = context.findRenderObject() as RenderBox?;
+    _leftForWhatsapp = false;
     final result =
         await (widget.whatsapp ?? const PlatformInvoiceWhatsappShare())
             .sharePdf(
@@ -472,32 +519,96 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
       if (!mounted || !widget.canRead()) return;
       setState(() {
         _opened = true;
+        _forgetMessage();
         _say('واتساب غير مثبت. اختر تطبيقاً للمشاركة.');
       });
       return;
     }
+    // On Windows the chat opens with the message already typed in.
+    final follows = !windows && text.isNotEmpty;
+    const unprepared = ' تعذر تجهيز رسالة الفاتورة، فأُرسلت الفاتورة وحدها.';
+    final missing = prepared == null ? unprepared : '';
     setState(() {
       switch (result) {
         case WhatsappShareResult.opened:
           _opened = true;
+          _messageBody = follows ? text : null;
+          _messagePhone = phone;
+          _messageDue = follows;
           _say(
-            defaultTargetPlatform == TargetPlatform.windows
+            windows
                 ? phone == null
-                      ? 'فُتح واتساب. اختر العميل، ثم اسحب ملف الفاتورة المحدد إلى المحادثة وأرسل، ثم أكّد هنا.'
-                      : 'فُتحت محادثة العميل. اسحب ملف الفاتورة المحدد إلى المحادثة وأرسل، ثم أكّد هنا.'
+                      ? 'فُتح واتساب. اختر العميل، ثم اسحب ملف الفاتورة المحدد إلى المحادثة وأرسل، ثم أكّد هنا.$missing'
+                      : 'فُتحت محادثة العميل. اسحب ملف الفاتورة المحدد إلى المحادثة وأرسل، ثم أكّد هنا.$missing'
+                : follows
+                ? phone == null
+                      ? 'فُتح واتساب ومعه الفاتورة. اختر العميل وأرسلها، ثم ارجع هنا لإرسال رسالة الفاتورة.'
+                      : 'فُتحت محادثة العميل في واتساب ومعها الفاتورة. أرسلها، ثم ارجع هنا لتُفتح رسالة الفاتورة.'
                 : phone == null
-                ? 'فُتح واتساب ومعه الفاتورة. اختر العميل وأرسل، ثم أكّد هنا.'
-                : 'فُتحت محادثة العميل في واتساب ومعها الفاتورة والرسالة. أرسلها ثم أكّد هنا.',
+                ? 'فُتح واتساب ومعه الفاتورة. اختر العميل وأرسل، ثم أكّد هنا.$missing'
+                : 'فُتحت محادثة العميل في واتساب ومعها الفاتورة. أرسلها ثم أكّد هنا.$missing',
           );
         case WhatsappShareResult.sheetOpened:
           _opened = true;
-          _say('اختر واتساب ثم العميل وأرسل، ثم أكّد هنا.');
+          _messageBody = follows ? text : null;
+          _messagePhone = phone;
+          _messageDue = follows;
+          _say('اختر واتساب ثم العميل وأرسل، ثم أكّد هنا.$missing');
         case WhatsappShareResult.failed:
+          _forgetMessage();
           _say('تعذر فتح واتساب. حاول مجدداً.', error: true);
         case WhatsappShareResult.notInstalled:
           break;
       }
     });
+    // The share sheet has already closed, so the message opens at once.
+    // After a direct handoff it opens when the owner comes back.
+    if (_messageDue &&
+        (result == WhatsappShareResult.sheetOpened ||
+            _leftForWhatsapp &&
+                WidgetsBinding.instance.lifecycleState ==
+                    AppLifecycleState.resumed)) {
+      await _openMessage(chained: true);
+    }
+  }
+
+  /// Opens the customer's chat with the invoice message typed in. [chained]
+  /// is the call made from inside the PDF handoff, which still holds the
+  /// dialog busy.
+  Future<void> _openMessage({bool chained = false}) async {
+    final body = _messageBody;
+    if (body == null ||
+        body.isEmpty ||
+        !chained && !_idle ||
+        !widget.canRead()) {
+      return;
+    }
+    final phone = _messagePhone;
+    setState(() {
+      _busy = _Action.message;
+      _messageDue = false;
+    });
+    try {
+      final result =
+          await (widget.messageLauncher ?? const UrlMessageLauncher()).launch(
+            Uri.https('wa.me', phone == null ? '/' : '/$phone', {'text': body}),
+          );
+      if (!mounted || !widget.canRead()) return;
+      setState(
+        () => result == MessageLaunch.opened
+            ? _say(
+                phone == null
+                    ? 'فُتح واتساب ومعه رسالة الفاتورة. اختر العميل وأرسلها، ثم أكّد هنا.'
+                    : 'فُتحت محادثة العميل ومعها رسالة الفاتورة. أرسلها ثم أكّد هنا.',
+              )
+            : _say(
+                'تعذر فتح واتساب لإرسال رسالة الفاتورة. اضغط «إرسال رسالة الفاتورة على واتساب» للمحاولة مجدداً.',
+                error: true,
+              ),
+      );
+    } finally {
+      if (mounted && !chained) setState(() => _busy = null);
+    }
   }
 
   Future<void> _sharePdfSheet(
@@ -652,6 +763,22 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog> {
                         : const WhatsappIcon(),
                     label: const Text('إرسال الفاتورة PDF على واتساب'),
                   ),
+                  if (_messageBody != null) ...[
+                    const SizedBox(height: AppTokens.spaceSm),
+                    FilledButton.tonalIcon(
+                      key: const Key('invoice-whatsapp-message'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(
+                          AppTokens.minControlSize,
+                        ),
+                      ),
+                      onPressed: shareBlocked ? null : _openMessage,
+                      icon: _busy == _Action.message
+                          ? const _Spinner()
+                          : const WhatsappIcon(),
+                      label: const Text('إرسال رسالة الفاتورة على واتساب'),
+                    ),
+                  ],
                   const SizedBox(height: AppTokens.spaceSm),
                   OutlinedButton.icon(
                     key: const Key('invoice-pdf-share'),

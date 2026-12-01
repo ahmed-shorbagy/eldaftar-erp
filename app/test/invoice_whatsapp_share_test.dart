@@ -14,7 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'financial_trade_screen_test.dart' show FakeFinancialGateway;
 import 'meeting_ui_completion_test.dart' show completionUser, completionShop;
 
-const _operationId = 'a1333333-3333-4333-8333-333333333333';
+const shareOperationId = 'a1333333-3333-4333-8333-333333333333';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,51 +36,167 @@ void main() {
     expect(seen.last.scheme, 'https');
   });
 
-  testWidgets('WhatsApp receives the PDF, message, and customer number', (
+  test(
+    'without a number the launcher lets the owner choose the chat',
+    () async {
+      final seen = <Uri>[];
+      final launcher = UrlMessageLauncher(
+        open: (uri, {required LaunchMode mode}) async {
+          seen.add(uri);
+          return true;
+        },
+      );
+      expect(
+        await launcher.launch(Uri.https('wa.me', '/', {'text': 'مرحبا'})),
+        MessageLaunch.opened,
+      );
+      expect(seen.single.scheme, 'whatsapp');
+      expect(seen.single.queryParameters.containsKey('phone'), isFalse);
+      expect(seen.single.queryParameters['text'], 'مرحبا');
+    },
+  );
+
+  // Owner, 2026-11-30: «الرسالة اللي بتتبعت مع كل فاتورة ناقصة». WhatsApp
+  // dropped the text handed over with the PDF, so the message is its own step.
+  testWidgets('the PDF goes first and the message opens on the way back', (
     t,
   ) async {
-    final gateway = _MessageShareGateway();
-    final calls = <_ShareCall>[];
+    final gateway = MessageShareGateway();
+    final calls = <ShareCall>[];
+    final messages = FakeLauncher();
     await t.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: Scaffold(
-          body: InvoicePdfShareDialog(
-            gateway: gateway,
-            userId: completionUser,
-            shopId: completionShop,
-            operationId: _operationId,
-            canRead: () => true,
-            canWrite: () => true,
-            whatsapp: _FakeWhatsapp(calls),
-          ),
-        ),
-      ),
+      _dialog(gateway, whatsapp: FakeWhatsapp(calls), launcher: messages),
     );
     await t.pumpAndSettle();
     expect(find.byKey(const Key('invoice-image-share')), findsNothing);
     expect(find.byKey(const Key('invoice-pdf-share')), findsOneWidget);
+    expect(find.byKey(const Key('invoice-whatsapp-message')), findsNothing);
     await t.tap(find.byKey(const Key('invoice-whatsapp-pdf')));
     await t.pumpAndSettle();
     expect(String.fromCharCodes(calls.single.pdf.take(4)), '%PDF');
-    expect(calls.single.filename, endsWith('.pdf'));
+    expect(calls.single.filename, 'الفاتورة.pdf');
     expect(calls.single.phone, '201012345678');
-    expect(calls.single.text, contains('متجر تجريبي'));
-    expect(calls.single.text, contains('73'));
-    expect(calls.single.text, contains('1,234.50'));
+    expect(messages.opened, isEmpty);
     expect(
       find.text(
-        'فُتحت محادثة العميل في واتساب ومعها الفاتورة والرسالة. أرسلها ثم أكّد هنا.',
+        'فُتحت محادثة العميل في واتساب ومعها الفاتورة. أرسلها، ثم ارجع هنا لتُفتح رسالة الفاتورة.',
       ),
       findsOneWidget,
     );
+    expect(find.byKey(const Key('invoice-whatsapp-message')), findsOneWidget);
+
+    // The owner sends the PDF in WhatsApp and comes back.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(messages.opened.single.host, 'wa.me');
+    expect(messages.opened.single.pathSegments.single, '201012345678');
+    final text = messages.opened.single.queryParameters['text']!;
+    expect(text, contains('متجر تجريبي'));
+    expect(text, contains('73'));
+    expect(text, contains('1,234.50'));
+    expect(
+      find.text(
+        'فُتحت محادثة العميل ومعها رسالة الفاتورة. أرسلها ثم أكّد هنا.',
+      ),
+      findsOneWidget,
+    );
+
+    // Coming back again does not open the message a second time by itself.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(messages.opened, hasLength(1));
+
+    // The button sends it again on request.
+    await t.tap(find.byKey(const Key('invoice-whatsapp-message')));
+    await t.pumpAndSettle();
+    expect(messages.opened, hasLength(2));
+  });
+
+  testWidgets('after the share sheet the message opens at once', (t) async {
+    final calls = <ShareCall>[];
+    final messages = FakeLauncher();
+    await t.pumpWidget(
+      _dialog(
+        MessageShareGateway(),
+        whatsapp: FakeWhatsapp(calls, result: WhatsappShareResult.sheetOpened),
+        launcher: messages,
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('invoice-whatsapp-pdf')));
+    await t.pumpAndSettle();
+    expect(calls, hasLength(1));
+    expect(messages.opened, hasLength(1));
+    expect(
+      find.text(
+        'فُتحت محادثة العميل ومعها رسالة الفاتورة. أرسلها ثم أكّد هنا.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a message that cannot open says so and can be tried again', (
+    t,
+  ) async {
+    final messages = FakeLauncher(result: MessageLaunch.unavailable);
+    await t.pumpWidget(
+      _dialog(
+        MessageShareGateway(),
+        whatsapp: FakeWhatsapp(<ShareCall>[]),
+        launcher: messages,
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('invoice-whatsapp-pdf')));
+    await t.pumpAndSettle();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('تعذر فتح واتساب لإرسال رسالة الفاتورة'),
+      findsOneWidget,
+    );
+    messages.result = MessageLaunch.opened;
+    await t.tap(find.byKey(const Key('invoice-whatsapp-message')));
+    await t.pumpAndSettle();
+    expect(messages.opened, hasLength(2));
+    expect(
+      find.text(
+        'فُتحت محادثة العميل ومعها رسالة الفاتورة. أرسلها ثم أكّد هنا.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a message that cannot be prepared is reported, not dropped', (
+    t,
+  ) async {
+    final messages = FakeLauncher();
+    await t.pumpWidget(
+      _dialog(
+        MessageShareGateway()..failSource = true,
+        whatsapp: FakeWhatsapp(<ShareCall>[]),
+        launcher: messages,
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('invoice-whatsapp-pdf')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('تعذر تجهيز رسالة الفاتورة'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-whatsapp-message')), findsNothing);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(messages.opened, isEmpty);
   });
 
   testWidgets('a missing WhatsApp app falls back to the share sheet', (
     t,
   ) async {
     final gateway = _DispatchMessageGateway();
-    final calls = <_ShareCall>[];
+    final calls = <ShareCall>[];
     final fallback = <String>[];
     await t.pumpWidget(
       MaterialApp(
@@ -90,10 +206,10 @@ void main() {
             gateway: gateway,
             userId: completionUser,
             shopId: completionShop,
-            operationId: _operationId,
+            operationId: shareOperationId,
             canRead: () => true,
             canWrite: () => true,
-            whatsapp: _FakeWhatsapp(
+            whatsapp: FakeWhatsapp(
               calls,
               result: WhatsappShareResult.notInstalled,
             ),
@@ -108,7 +224,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('invoice-whatsapp-pdf')));
     await t.pumpAndSettle();
-    expect(fallback.single, endsWith('.pdf'));
+    expect(fallback.single, 'الفاتورة.pdf');
+    expect(find.byKey(const Key('invoice-whatsapp-message')), findsNothing);
     expect(
       find.text('واتساب غير مثبت. اختر تطبيقاً للمشاركة.'),
       findsOneWidget,
@@ -118,17 +235,49 @@ void main() {
   });
 }
 
-final class _ShareCall {
-  const _ShareCall(this.pdf, this.filename, this.phone, this.text);
+Widget _dialog(
+  FinancialGateway gateway, {
+  required InvoiceWhatsappShare whatsapp,
+  required MessageLauncher launcher,
+}) => MaterialApp(
+  theme: AppTheme.dark(),
+  home: Scaffold(
+    body: InvoicePdfShareDialog(
+      gateway: gateway,
+      userId: completionUser,
+      shopId: completionShop,
+      operationId: shareOperationId,
+      canRead: () => true,
+      canWrite: () => true,
+      whatsapp: whatsapp,
+      messageLauncher: launcher,
+    ),
+  ),
+);
+
+final class FakeLauncher implements MessageLauncher {
+  FakeLauncher({this.result = MessageLaunch.opened});
+  MessageLaunch result;
+  final opened = <Uri>[];
+
+  @override
+  Future<MessageLaunch> launch(Uri uri) async {
+    opened.add(uri);
+    return result;
+  }
+}
+
+final class ShareCall {
+  const ShareCall(this.pdf, this.filename, this.phone, this.text);
   final Uint8List pdf;
   final String filename;
   final String? phone;
   final String text;
 }
 
-final class _FakeWhatsapp implements InvoiceWhatsappShare {
-  _FakeWhatsapp(this.calls, {this.result = WhatsappShareResult.opened});
-  final List<_ShareCall> calls;
+final class FakeWhatsapp implements InvoiceWhatsappShare {
+  FakeWhatsapp(this.calls, {this.result = WhatsappShareResult.opened});
+  final List<ShareCall> calls;
   final WhatsappShareResult result;
 
   @override
@@ -139,20 +288,22 @@ final class _FakeWhatsapp implements InvoiceWhatsappShare {
     required String text,
     Rect? origin,
   }) async {
-    calls.add(_ShareCall(pdf, filename, phoneDigits, text));
+    calls.add(ShareCall(pdf, filename, phoneDigits, text));
     return result;
   }
 }
 
-final class _MessageShareGateway extends FakeFinancialGateway
+final class MessageShareGateway extends FakeFinancialGateway
     implements InvoiceMessageGateway {
+  var failSource = false;
+
   Map<String, Object?> get _sale {
     final base = syntheticMessageOperation();
     final payload = Map<String, Object?>.from(base['payload']! as Map);
     payload['customer_phone'] = '01012345678';
     return {
       ...base,
-      'operation_id': _operationId,
+      'operation_id': shareOperationId,
       'shop_id': completionShop,
       'payload': payload,
     };
@@ -205,10 +356,12 @@ final class _MessageShareGateway extends FakeFinancialGateway
     String user,
     String shop,
     String operation,
-  ) async => MessageSource(_profile, _sale);
+  ) async => failSource
+      ? throw const MessageGatewayException('unavailable')
+      : MessageSource(_profile, _sale);
 }
 
-final class _DispatchMessageGateway extends _MessageShareGateway
+final class _DispatchMessageGateway extends MessageShareGateway
     implements InvoiceDispatchGateway {
   var confirms = 0;
 

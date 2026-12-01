@@ -72,6 +72,8 @@ From his answers of 2026-11-27 ([ADR 0056](adr/0056-owner-answers-2026-11-27.md)
 
 For the grants of C5 (ADR 0056 decisions 4 and 5): «تعديل أو مسح العمليات» is his phrase «التعديل أو المسح للعمليات» made a grant; the owner's pages keep the names the app already gives them in «المزيد» («تقفيل اليومية» and «فريق عد التقفيل» shown together as «تقفيل اليومية وفريق عد التقفيل», «الموظفون والصلاحيات», «بيانات المتجر», «لوجو المحل», «وسائل الدفع», «مظهر الفاتورة», «رسالة الفاتورة», «الرسائل», «تواصل مع الدعم»), and the subscription is «تجديد الاشتراك», as its banner says. The developer's words, waiting for his review: «(أنت)» after a partner's own name in the staff list, «الصلاحيات التي ليست عندك، و«الموظفون والصلاحيات»، يغيّرها صاحب المحل فقط.», «لا يمكنك إعطاء أو سحب صلاحية ليست عندك، ولا «الموظفون والصلاحيات».» and, on «بيانات المتجر» for a partner, «اسم صاحب الحساب ورقم الهاتف يغيّرهم صاحب المحل فقط.»
 
+From his notes of 2026-11-30 ([ADR 0057](adr/0057-owner-feedback-2026-11-30.md)). His words: «تم تسجيله في جروب الواتساب» and «لم يتم تسجيله في جروب الواتساب» on the customer card, and «جروب الواتساب» for the place that lists those customers (N3, N5); «الفاتورة» as the name of the invoice file (N3); «كسر عيار ٢٤» and «كسر الـ ٢١» for a bought bar or coin he does not add to «السبايك» or «الجنيهات» (N2). Chosen for him, not his words: «إرسال رسالة الفاتورة على واتساب» on the second button of the invoice dialog, built from the page name «رسالة الفاتورة»; «المستند الأصلي» as the file name of the fixed original document.
+
 ### 1.1 Chosen for him and not yet confirmed
 
 These words replaced a rejected term. They are the developer's choices of 2026-11-18, not the owner's words (handoff, question 7, and question 4).

@@ -21,9 +21,9 @@ final class PlatformInvoiceWhatsappShare implements InvoiceWhatsappShare {
     Rect? origin,
   }) async {
     if (Platform.isAndroid) {
-      return _android(pdf, filename, phoneDigits, text);
+      return _android(pdf, filename, phoneDigits);
     }
-    if (Platform.isIOS) return _ios(pdf, filename, text, origin);
+    if (Platform.isIOS) return _ios(pdf, filename, origin);
     if (Platform.isWindows) return _windows(pdf, filename, phoneDigits, text);
     return WhatsappShareResult.failed;
   }
@@ -32,19 +32,19 @@ final class PlatformInvoiceWhatsappShare implements InvoiceWhatsappShare {
     Uint8List pdf,
     String filename,
     String? phoneDigits,
-    String text,
   ) async {
-    final directory = Directory(
-      _join((await getTemporaryDirectory()).path, 'invoices'),
+    final file = await _freshFile(
+      Directory(_join((await getTemporaryDirectory()).path, 'invoices')),
+      filename,
+      pdf,
+      keep: const Duration(days: 1),
     );
-    await directory.create(recursive: true);
-    final file = File(_join(directory.path, filename));
-    await file.writeAsBytes(pdf, flush: true);
     try {
+      // WhatsApp keeps only one of a document and a text sent together, so
+      // the invoice goes alone; the message follows as its own step.
       final result = await _channel.invokeMethod<String>('sharePdf', {
         'path': file.path,
         'phone': phoneDigits,
-        'text': text,
       });
       return switch (result) {
         'opened' => WhatsappShareResult.opened,
@@ -59,20 +59,19 @@ final class PlatformInvoiceWhatsappShare implements InvoiceWhatsappShare {
   Future<WhatsappShareResult> _ios(
     Uint8List pdf,
     String filename,
-    String text,
     Rect? origin,
   ) async {
-    final directory = Directory(
-      _join((await getTemporaryDirectory()).path, 'invoices'),
+    final file = await _freshFile(
+      Directory(_join((await getTemporaryDirectory()).path, 'invoices')),
+      filename,
+      pdf,
+      keep: const Duration(days: 1),
     );
-    await directory.create(recursive: true);
-    final file = File(_join(directory.path, filename));
-    await file.writeAsBytes(pdf, flush: true);
     try {
+      // The invoice goes alone, as on Android; the message follows.
       final result = await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'application/pdf')],
-          text: text,
           sharePositionOrigin: origin,
         ),
       );
@@ -91,10 +90,11 @@ final class PlatformInvoiceWhatsappShare implements InvoiceWhatsappShare {
     String text,
   ) async {
     final root = await getApplicationDocumentsDirectory();
-    final directory = Directory(_join(_join(root.path, 'الدفتر'), 'الفواتير'));
-    await directory.create(recursive: true);
-    final file = File(_join(directory.path, filename));
-    await file.writeAsBytes(pdf, flush: true);
+    final file = await _freshFile(
+      Directory(_join(_join(root.path, 'الدفتر'), 'الفواتير')),
+      filename,
+      pdf,
+    );
     final encoded = Uri.encodeComponent(text);
     final direct = phoneDigits == null
         ? Uri.parse('whatsapp://send?text=$encoded')
@@ -120,6 +120,44 @@ final class PlatformInvoiceWhatsappShare implements InvoiceWhatsappShare {
     await Process.run('explorer.exe', ['/select,', file.path]);
     return WhatsappShareResult.opened;
   }
+}
+
+/// Writes [pdf] as [filename] inside a new folder of [root].
+///
+/// Every invoice file carries the same name, so each handoff gets its own
+/// folder and an earlier file is never overwritten while another app is still
+/// reading it. [keep] removes temporary folders older than that; the device
+/// clock is used for this housekeeping only.
+Future<File> _freshFile(
+  Directory root,
+  String filename,
+  Uint8List pdf, {
+  Duration? keep,
+}) async {
+  final now = DateTime.now();
+  await root.create(recursive: true);
+  if (keep != null) {
+    try {
+      await for (final entity in root.list()) {
+        final modified = (await entity.stat()).modified;
+        if (now.difference(modified) > keep) {
+          await entity.delete(recursive: true);
+        }
+      }
+    } catch (_) {
+      // Housekeeping never blocks a handoff.
+    }
+  }
+  String two(int value) => value.toString().padLeft(2, '0');
+  final stamp =
+      '${now.year}-${two(now.month)}-${two(now.day)} '
+      '${two(now.hour)}.${two(now.minute)}.${two(now.second)}.'
+      '${now.millisecond.toString().padLeft(3, '0')}';
+  final folder = Directory(_join(root.path, stamp));
+  await folder.create(recursive: true);
+  final file = File(_join(folder.path, filename));
+  await file.writeAsBytes(pdf, flush: true);
+  return file;
 }
 
 String _join(String directory, String name) {

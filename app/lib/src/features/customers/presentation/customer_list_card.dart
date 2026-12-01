@@ -17,6 +17,8 @@ class CustomerListCard extends StatelessWidget {
     required this.onOpen,
     required this.onWhatsapp,
     required this.onCall,
+    this.onToggleWhatsappGroup,
+    this.whatsappGroupBusy = false,
   });
 
   final CustomerRecord customer;
@@ -26,6 +28,13 @@ class CustomerListCard extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback? onWhatsapp;
   final VoidCallback? onCall;
+
+  /// Switches the customer between «تم تسجيله» and «لم يتم تسجيله» in the
+  /// shop's WhatsApp group. Null when the viewer may not change it.
+  final VoidCallback? onToggleWhatsappGroup;
+
+  /// True while this card's switch waits for the server.
+  final bool whatsappGroupBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +119,15 @@ class CustomerListCard extends StatelessWidget {
                   CustomerLastOperation(customer: c, today: today),
                 ],
               ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: CustomerWhatsappGroupPill(
+                  customerId: c.id,
+                  joined: c.inWhatsappGroup,
+                  busy: whatsappGroupBusy,
+                  onTap: onToggleWhatsappGroup,
+                ),
+              ),
               if (statistics != null) ...[
                 const SizedBox(height: AppTokens.spaceSm),
                 CustomerKaratStrip(statistics: statistics),
@@ -139,10 +157,6 @@ class CustomerListCard extends StatelessWidget {
                     const SizedBox(width: AppTokens.spaceSm),
                     _Tag(label: 'طلب مفتوح', color: scheme.primary),
                   ],
-                  if (c.inWhatsappGroup) ...[
-                    const SizedBox(width: AppTokens.spaceSm),
-                    _Tag(label: 'في الجروب', color: scheme.tertiary),
-                  ],
                   if (c.archived) ...[
                     const SizedBox(width: AppTokens.spaceSm),
                     _Tag(label: 'مؤرشف', color: scheme.onSurfaceVariant),
@@ -156,6 +170,66 @@ class CustomerListCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The old app's «تم التصليح / لم يتم التصليح» pill, for the shop's WhatsApp
+/// group (owner, 2026-11-30): red while the customer is not in the group,
+/// green once he is, and one tap on the card switches it. A customer marked
+/// here is the one listed under the «جروب الواتساب» filter.
+class CustomerWhatsappGroupPill extends StatelessWidget {
+  const CustomerWhatsappGroupPill({
+    super.key,
+    required this.customerId,
+    required this.joined,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final String customerId;
+  final bool joined, busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = joined ? scheme.tertiary : scheme.error;
+    return OutlinedButton(
+      key: Key('customer-whatsapp-group-$customerId'),
+      onPressed: busy ? null : onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        disabledForegroundColor: color,
+        side: BorderSide(color: color, width: 1.5),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        minimumSize: const Size(0, 36),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        textStyle: theme.textTheme.labelLarge,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (busy) ...[
+            SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Text(
+              joined
+                  ? 'تم تسجيله في جروب الواتساب'
+                  : 'لم يتم تسجيله في جروب الواتساب',
+              key: Key('customer-whatsapp-group-label-$customerId'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       ),
     );
   }

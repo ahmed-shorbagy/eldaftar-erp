@@ -1023,11 +1023,16 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
     final businessDay =
         controller?.ledger?.journalContext?.businessDate ??
         controller?.ledger?.businessDay?.businessDate;
+    final today = controller?.ledger?.journalContext?.shopToday;
     // U17: a closed day is not the work day any more; say so.
+    // Owner, 2026-11-30: «التاريخ مش مظبوط» — an open day showed the date it
+    // was opened on, days ago. The header shows today's date, from the server.
     final daySubtitle = businessDay == null
         ? null
         : _financialDay?.isClosed == true
         ? 'لا يوجد يوم مفتوح · آخر يوم مقفول ${formatServerDate(businessDay)}'
+        : today != null
+        ? formatLedgerHeading(today)
         : 'يوم العمل ${formatServerDate(businessDay)}';
     return Scaffold(
       appBar: LedgerAppBar(

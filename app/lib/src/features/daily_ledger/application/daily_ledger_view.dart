@@ -75,6 +75,22 @@ final class LedgerJournalContext {
   final int returnCount, noteCount;
 
   Duration get untilNextMidnight => nextMidnightAt.difference(serverNow);
+
+  /// The shop's calendar date at [serverNow], as `YYYY-MM-DD`.
+  ///
+  /// [businessDate] is the day the open work day was opened, which is days
+  /// old when a day is left open; this is today. It comes from the server's
+  /// next shop-local midnight and never from the device clock. A local
+  /// midnight lies within twelve hours of a UTC midnight for every zone from
+  /// UTC-11:59 to UTC+12, so twelve hours later is always inside the UTC date
+  /// that the next shop day carries, and today is the day before it.
+  String get shopToday {
+    final next = nextMidnightAt.toUtc().add(const Duration(hours: 12));
+    final today = DateTime.utc(next.year, next.month, next.day - 1);
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${today.year.toString().padLeft(4, '0')}-'
+        '${two(today.month)}-${two(today.day)}';
+  }
 }
 
 final class LedgerDaySummary {
