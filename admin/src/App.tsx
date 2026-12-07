@@ -52,6 +52,12 @@ import { HomeShell } from './shell/HomeShell.tsx'
 import { shellCopy } from './shell/copy.ts'
 import { SubscriberDirectory } from './subscribers/SubscriberDirectory.tsx'
 import type { SubscriberContactGateway } from './subscribers/SubscriberContactGateway.ts'
+import type { SubscriptionDatesGateway } from './subscribers/SubscriptionDatesGateway.ts'
+import { SupabaseSubscriptionDatesGateway } from './subscribers/SupabaseSubscriptionDatesGateway.ts'
+import type { ShopAccountGateway } from './shopAccounts/ShopAccountGateway.ts'
+import { SupabaseShopAccountGateway } from './shopAccounts/SupabaseShopAccountGateway.ts'
+import type { PlaceFiguresGateway } from './overview/PlaceFiguresGateway.ts'
+import { SupabasePlaceFiguresGateway } from './overview/SupabasePlaceFiguresGateway.ts'
 import type { SubscriberDirectoryGateway } from './subscribers/SubscriberDirectoryGateway.ts'
 import { SupabaseSubscriberContactGateway } from './subscribers/SupabaseSubscriberContactGateway.ts'
 import { SupabaseSubscriberDirectoryGateway } from './subscribers/SupabaseSubscriberDirectoryGateway.ts'
@@ -90,6 +96,9 @@ export function App({
   overviewGateway,
   auditGateway,
   broadcastGateway,
+  datesGateway,
+  placesGateway,
+  accountGateway,
 }: {
   supabaseStatus: SupabaseStartupStatus
   themeController: ThemeController
@@ -102,6 +111,9 @@ export function App({
   overviewGateway?: OverviewGateway | null
   auditGateway?: AuditGateway | null
   broadcastGateway?: BroadcastGateway | null
+  datesGateway?: SubscriptionDatesGateway | null
+  placesGateway?: PlaceFiguresGateway | null
+  accountGateway?: ShopAccountGateway | null
 }) {
   const [choice, setChoice] = useState(themeController.mode)
   const [access, setAccess] = useState<AdminAccess>(authGateway?.status ?? 'unavailable')
@@ -138,6 +150,21 @@ export function App({
     const client = getSupabaseClient()
     return client === null ? null : new SupabaseSubscriberContactGateway(client)
   }, [contactGateway])
+  const subscriptionDatesGateway = useMemo(() => {
+    if (datesGateway !== undefined) return datesGateway
+    const client = getSupabaseClient()
+    return client === null ? null : new SupabaseSubscriptionDatesGateway(client)
+  }, [datesGateway])
+  const shopAccountGateway = useMemo(() => {
+    if (accountGateway !== undefined) return accountGateway
+    const client = getSupabaseClient()
+    return client === null ? null : new SupabaseShopAccountGateway(client)
+  }, [accountGateway])
+  const placeFiguresGateway = useMemo(() => {
+    if (placesGateway !== undefined) return placesGateway
+    const client = getSupabaseClient()
+    return client === null ? null : new SupabasePlaceFiguresGateway(client)
+  }, [placesGateway])
   const versionGateway = useMemo(() => {
     if (appVersionGateway !== undefined) return appVersionGateway
     const client = getSupabaseClient()
@@ -195,6 +222,7 @@ export function App({
         ? (
           <OverviewPanel
             gateway={overviewReadGateway}
+            placesGateway={placeFiguresGateway}
             onAccessLost={reportAccessLoss}
             onOpen={(next) => {
               navigate(next)
@@ -210,6 +238,8 @@ export function App({
           <SubscriberDirectory
             gateway={directoryGateway}
             contactGateway={piiGateway}
+            datesGateway={subscriptionDatesGateway}
+            accountGateway={shopAccountGateway}
             onAccessLost={reportAccessLoss}
             selectedShopId={route.shopId}
             onSelectedShopChange={(shopId) => navigate(subscribersRoute(route.status, shopId))}

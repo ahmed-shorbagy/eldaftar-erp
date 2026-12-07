@@ -742,8 +742,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(gateway.ledgerCalls, 1);
-    expect(find.text('الاشتراك منتهٍ. العرض للقراءة فقط.'), findsOneWidget);
-    expect(find.text('منتهي - للقراءة فقط'), findsOneWidget);
+    expect(find.text('الاشتراك منتهٍ. التطبيق للعرض فقط.'), findsOneWidget);
+    expect(find.text('منتهي - للعرض فقط'), findsOneWidget);
     expect(find.byKey(const Key('ledger-not-opened')), findsOneWidget);
     expect(gateway.confirmCalls, 0);
     expect(find.byKey(const Key('ledger-open-retry')), findsNothing);
@@ -1017,7 +1017,7 @@ void main() {
       store: MemoryStore(),
     );
     await tester.pumpAndSettle();
-    expect(find.text('الاشتراك منتهٍ. العرض للقراءة فقط.'), findsOneWidget);
+    expect(find.text('الاشتراك منتهٍ. التطبيق للعرض فقط.'), findsOneWidget);
     expect(find.text('10,000'), findsWidgets);
     expect(find.byKey(const Key('confirm-opening')), findsNothing);
     expect(find.byKey(const Key('review-zero')), findsNothing);
@@ -1074,7 +1074,7 @@ void main() {
     expect(find.byKey(const Key('cash-cash')), findsNothing);
     expect(find.byKey(const Key('confirm-opening')), findsNothing);
     expect(find.text('12.50'), findsNothing);
-    expect(find.text('الاشتراك منتهٍ. العرض للقراءة فقط.'), findsOneWidget);
+    expect(find.text('الاشتراك منتهٍ. التطبيق للعرض فقط.'), findsOneWidget);
     expect(store.saved?.idempotencyKey, '44444444-4444-4444-8444-444444444444');
   });
 

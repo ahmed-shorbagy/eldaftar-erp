@@ -1,6 +1,8 @@
 import '../../../theme/app_confirm.dart';
 import 'package:flutter/material.dart';
 
+import '../../../theme/count_input.dart';
+
 import '../../daily_ledger/application/idempotency_key.dart';
 import '../../daily_ledger/presentation/ledger_form_fields.dart';
 import '../../shop_accounts/domain/shop_account.dart';
@@ -269,7 +271,8 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
         _message = switch (error.failure) {
           ShopStaffFailure.identifierTaken => 'رقم الهاتف مستخدم مسبقًا.',
           ShopStaffFailure.staffLimit => 'وصلت إلى حد عدد الموظفين.',
-          ShopStaffFailure.unauthorized => 'انتهت الجلسة. سجّل الدخول مجددًا.',
+          ShopStaffFailure.unauthorized =>
+            'انتهى تسجيل الدخول. سجّل الدخول مجددًا.',
           ShopStaffFailure.notHeld => _notHeldMessage,
           _ => 'تعذر إنشاء الموظف. حاول مجددًا.',
         };
@@ -438,6 +441,7 @@ class _ShopStaffScreenState extends State<ShopStaffScreen> {
                         controller: _phone,
                         enabled: !_busy && widget.canWrite(),
                         keyboardType: TextInputType.phone,
+                        inputFormatters: const [EnglishDigitsInputFormatter()],
                         textDirection: TextDirection.ltr,
                         decoration: ledgerFieldDecoration(
                           context,

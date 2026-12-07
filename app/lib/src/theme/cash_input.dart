@@ -46,6 +46,29 @@ String editableCashText(String input) {
   return parts.length == 1 ? whole : '$whole.${parts[1]}';
 }
 
+/// One comma typed by the owner is his decimal point: the grouping commas are
+/// the ones the field writes itself (owner note B9 of 2026-12-07, a keypad
+/// whose decimal key is a comma).
+String _typedCommaAsPoint(
+  TextEditingValue oldValue,
+  TextEditingValue newValue,
+) {
+  final text = newValue.text;
+  if (!oldValue.selection.isCollapsed ||
+      !newValue.selection.isCollapsed ||
+      text.length != oldValue.text.length + 1) {
+    return text;
+  }
+  final at = newValue.selection.extentOffset - 1;
+  if (at < 0 ||
+      at >= text.length ||
+      !const {',', '،', '٬'}.contains(text[at]) ||
+      text.replaceRange(at, at + 1, '') != oldValue.text) {
+    return text;
+  }
+  return text.replaceRange(at, at + 1, '.');
+}
+
 /// Live grouping with selection preservation, including deletion at a separator.
 class CashInputFormatter extends TextInputFormatter {
   const CashInputFormatter({this.signed = false});
@@ -57,7 +80,7 @@ class CashInputFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     if (!newValue.composing.isCollapsed) return newValue;
-    var text = _cashDigits(newValue.text);
+    var text = _cashDigits(_typedCommaAsPoint(oldValue, newValue));
     var selection = newValue.selection;
     if (oldValue.selection.isCollapsed &&
         selection.isCollapsed &&

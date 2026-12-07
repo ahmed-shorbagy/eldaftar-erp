@@ -8,6 +8,7 @@ import 'package:eldafttar/src/features/shop_accounts/domain/shop_account_gateway
 import 'package:eldafttar/src/features/shop_accounts/domain/shop_sync.dart';
 import 'package:eldafttar/src/features/shop_accounts/presentation/shop_accounts_gate.dart';
 import 'package:eldafttar/src/shell/shell_copy.dart';
+import 'package:eldafttar/src/shell/shop_workspace.dart';
 import 'package:eldafttar/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -25,6 +26,8 @@ class FakeShops implements ShopAccountGateway {
   List<ShopAccount> accounts = [];
   List<SubscriptionNotice> notices = [];
   bool failList = false;
+  ShopAccountFailure listFailure = ShopAccountFailure.unavailable;
+  Object? listThrows;
   bool failDismiss = false;
   Completer<List<ShopAccount>>? listCompletion;
   int dismissCalls = 0;
@@ -32,9 +35,8 @@ class FakeShops implements ShopAccountGateway {
   @override
   Future<List<ShopAccount>> listMyShopAccounts() async {
     if (listCompletion != null) return listCompletion!.future;
-    if (failList) {
-      throw const ShopAccountException(ShopAccountFailure.unavailable);
-    }
+    if (listThrows != null) throw listThrows!;
+    if (failList) throw ShopAccountException(listFailure);
     return accounts;
   }
 
@@ -199,7 +201,7 @@ void main() {
 
   for (final entry in [
     (ShopEntitlement.pending, 'قيد التفعيل'),
-    (ShopEntitlement.expired, 'منتهي - للقراءة فقط'),
+    (ShopEntitlement.expired, 'منتهي - للعرض فقط'),
   ]) {
     testWidgets('${entry.$1.name} account opens without a selection step', (
       tester,
@@ -233,6 +235,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('shop-empty')), findsOneWidget);
     expect(find.text('إنشاء المتجر'), findsNothing);
+  });
+
+  // A3 on the emulator, 2026-12-07: with the network cut for a minute, the
+  // minute's read of the shop list failed and the gate replaced the whole
+  // ledger, and any form open over it, with «خدمة المتاجر غير متاحة الآن.
+  // حاول مجددًا.». The same happened while the app sat in the background.
+  for (final failure in <Object>[
+    const ShopAccountException(ShopAccountFailure.unavailable),
+    const ShopAccountException(ShopAccountFailure.invalidResponse),
+    TimeoutException('network'),
+  ]) {
+    testWidgets('a failed background read keeps the shop open: $failure', (
+      tester,
+    ) async {
+      final shops = FakeShops()..accounts = [account(ShopEntitlement.active)];
+      await pumpGate(tester, shops);
+      expect(find.text('الدفتر اليومي'), findsOneWidget);
+      final workspace = tester.state(find.byType(ShopWorkspace));
+      final pushed = GlobalKey();
+      Navigator.of(
+        tester.element(find.text('الدفتر اليومي')),
+      ).push(MaterialPageRoute<void>(builder: (_) => SizedBox(key: pushed)));
+      await tester.pumpAndSettle();
+      shops.listThrows = failure;
+      await replayAppLifecycle(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-error')), findsNothing);
+      expect(find.byKey(pushed), findsOneWidget);
+      Navigator.of(pushed.currentContext!).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('الدفتر اليومي'), findsOneWidget);
+      expect(tester.state(find.byType(ShopWorkspace)), same(workspace));
+      shops.listThrows = null;
+      await replayAppLifecycle(tester);
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(ShopWorkspace)), same(workspace));
+    });
+  }
+
+  testWidgets('a refused session still closes the open shop', (tester) async {
+    final shops = FakeShops()..accounts = [account(ShopEntitlement.active)];
+    await pumpGate(tester, shops);
+    expect(find.text('الدفتر اليومي'), findsOneWidget);
+    shops
+      ..failList = true
+      ..listFailure = ShopAccountFailure.unauthorized;
+    await replayAppLifecycle(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('الدفتر اليومي'), findsNothing);
+    expect(find.byKey(const Key('shop-error')), findsOneWidget);
   });
 
   testWidgets('revocation closes the ledger on shop refresh', (tester) async {
@@ -461,7 +513,7 @@ void main() {
       await tester.tap(find.byKey(const Key('subscription-notice-dismiss')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('subscription-notice-banner')), findsNothing);
-      expect(find.text('منتهي - للقراءة فقط'), findsWidgets);
+      expect(find.text('منتهي - للعرض فقط'), findsWidgets);
       expect(find.byKey(const Key('subscription-open')), findsWidgets);
     },
   );
@@ -540,6 +592,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(shops.dismissCalls, 1);
     expect(find.byKey(const Key('subscription-notice-banner')), findsNothing);
-    expect(find.text('منتهي - للقراءة فقط'), findsWidgets);
+    expect(find.text('منتهي - للعرض فقط'), findsWidgets);
   });
 }

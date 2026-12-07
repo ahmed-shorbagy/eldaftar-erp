@@ -56,6 +56,7 @@ import '../application/shop_sync_coordinator.dart';
 import '../application/shop_sync_ticks.dart';
 import '../../broadcasts/domain/broadcast_models.dart';
 import '../../help/domain/help_models.dart';
+import '../../account_removal/domain/account_removal.dart';
 import '../../support/domain/support_models.dart';
 import '../domain/shop_account.dart';
 import '../domain/shop_account_gateway.dart';
@@ -79,6 +80,7 @@ class ShopAccountsGate extends StatefulWidget {
     this.shopImageGateway,
     this.helpGateway,
     this.supportGateway,
+    this.accountRemovalGateway,
     this.auditTrailGateway,
     this.broadcastGateway,
     this.appVersion,
@@ -96,6 +98,7 @@ class ShopAccountsGate extends StatefulWidget {
   final ShopImageGateway? shopImageGateway;
   final HelpGateway? helpGateway;
   final SupportGateway? supportGateway;
+  final AccountRemovalGateway? accountRemovalGateway;
   final AuditTrailGateway? auditTrailGateway;
   final BroadcastGateway? broadcastGateway;
   final String? appVersion;
@@ -305,6 +308,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
       _maybePromptActivation();
     } on ShopAccountException catch (error) {
       if (!isCurrent()) return;
+      if (_keepsShopOpen(error.failure)) return;
       setState(() {
         _selected = null;
         _accounts = null;
@@ -327,6 +331,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
       }
     } catch (_) {
       if (!isCurrent()) return;
+      if (_keepsShopOpen(null)) return;
       setState(() {
         _selected = null;
         _accounts = null;
@@ -629,6 +634,17 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
       _ticks.apply(ShopSyncScope.values.toSet());
     }
   }
+
+  /// A read of the shop list that fails for a passing reason (no network,
+  /// the app held in the background, an answer that could not be read) keeps
+  /// the shop that is open: the next minute's read or the return to the app
+  /// tries again. Only the first read, or a refusal of the session, leaves the
+  /// shop (A3 on the emulator, 2026-12-07; ADR 0058 decision 8).
+  bool _keepsShopOpen(ShopAccountFailure? failure) =>
+      _selected != null &&
+      _accounts != null &&
+      failure != ShopAccountFailure.unauthorized &&
+      failure != ShopAccountFailure.rejected;
 
   void _markAccessLost() {
     if (!_accessLost) unawaited(const InvoiceCopyFiles().clear());
@@ -1024,6 +1040,7 @@ class _ShopAccountsGateState extends State<ShopAccountsGate>
         },
         helpGateway: widget.helpGateway,
         supportGateway: widget.supportGateway,
+        accountRemovalGateway: widget.accountRemovalGateway,
         auditTrailGateway: widget.auditTrailGateway,
         onboardingStore: widget.onboardingStore,
         shopImageBuilder:
@@ -1326,7 +1343,7 @@ class _EntitlementCard extends StatelessWidget {
             Text(
               pending
                   ? 'لم يُفعّل اشتراك هذا المتجر بعد. ستتاح بيانات المتجر بعد التفعيل.'
-                  : 'انتهى اشتراك هذا المتجر. الوصول الحالي للقراءة فقط، ولا يمكن إجراء تغييرات.',
+                  : 'انتهى اشتراك هذا المتجر. التطبيق الآن للعرض فقط، ولا يمكن إجراء تغييرات.',
             ),
             if (onActivate != null) ...[
               const SizedBox(height: 12),
@@ -1356,14 +1373,14 @@ ShopAccount _preferredShop(List<ShopAccount> accounts) {
 String _statusLabel(ShopEntitlement status) => switch (status) {
   ShopEntitlement.pending => 'قيد التفعيل',
   ShopEntitlement.active => 'نشط',
-  ShopEntitlement.expired => 'منتهي - للقراءة فقط',
+  ShopEntitlement.expired => 'منتهي - للعرض فقط',
 };
 
 String _failureText(ShopAccountFailure failure) => switch (failure) {
   ShopAccountFailure.unauthorized =>
-    'انتهت الجلسة أو لم يعد لديك وصول. سجّل الدخول مجددًا.',
+    'انتهى تسجيل الدخول أو لم يعد لديك وصول. سجّل الدخول مجددًا.',
   ShopAccountFailure.invalidResponse =>
     'تعذر التحقق من بيانات المتجر. حاول مجددًا.',
-  ShopAccountFailure.rejected => 'تعذر قبول طلب المتجر. حاول مجددًا.',
+  ShopAccountFailure.rejected => 'تعذر إتمام العملية. حاول مجددًا.',
   ShopAccountFailure.unavailable => 'خدمة المتاجر غير متاحة الآن. حاول مجددًا.',
 };

@@ -448,7 +448,7 @@ void main() {
       locker: MemoryLocker(),
       readOnly: true,
     );
-    expect(find.textContaining('للقراءة فقط'), findsOneWidget);
+    expect(find.textContaining('للعرض فقط'), findsOneWidget);
     expect(find.byKey(const Key('repair-new')), findsNothing);
   });
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../theme/keyboard_dismiss.dart';
 import '../../../theme/cash_input.dart';
 import '../../../theme/gram_input.dart';
+import '../../../theme/count_input.dart';
 
 /// Decimal money and weight keyboard (number pad with decimal separator).
 const TextInputType ledgerDecimalKeyboard = TextInputType.numberWithOptions(
@@ -137,8 +138,7 @@ TextField ledgerCountField({
     textInputAction: textInputAction,
     autocorrect: false,
     enableSuggestions: false,
-    inputFormatters:
-        inputFormatters ?? const [GramInputFormatter(decimalPlaces: 0)],
+    inputFormatters: inputFormatters ?? const [CountInputFormatter()],
     decoration: ledgerFieldDecoration(context, label: label, helper: helper),
     onChanged: onChanged,
     onSubmitted: onSubmitted,
@@ -226,7 +226,7 @@ class ClosingCountCell extends StatelessWidget {
               ? const [GramInputFormatter()]
               // Converts Arabic-Indic digits to ASCII first, then caps at 9999.
               : [
-                  const GramInputFormatter(decimalPlaces: 0),
+                  const CountInputFormatter(),
                   LengthLimitingTextInputFormatter(4),
                 ],
           onSubmitted: onSubmitted ?? (_) => dismissKeyboard(),
@@ -236,7 +236,8 @@ class ClosingCountCell extends StatelessWidget {
             labelText: null,
             floatingLabelBehavior: FloatingLabelBehavior.never,
             isDense: true,
-            hintText: weight ? 'جم' : null,
+            // «جم» stays beside a typed weight (owner note A4 of 2026-12-07).
+            suffixText: weight ? 'جم' : null,
             contentPadding: const EdgeInsets.symmetric(
               vertical: 8,
               horizontal: 4,

@@ -12,7 +12,9 @@ String? gramEntryValue(String input, {required int decimalPlaces}) {
     digits.writeCharCode(switch (rune) {
       >= 0x0660 && <= 0x0669 => rune - 0x0660 + 0x30,
       >= 0x06f0 && <= 0x06f9 => rune - 0x06f0 + 0x30,
-      0x066b => 0x2e,
+      // A weight has no thousands mark, so every comma a keypad offers is
+      // the decimal point (owner note B9 of 2026-12-07, the Libyan keypad).
+      0x066b || 0x2c || 0x060c || 0x066c => 0x2e,
       _ => rune,
     });
   }
@@ -62,7 +64,7 @@ DomainResult<Milligrams> readGramField(String text, {BigInt? recorded}) {
   );
 }
 
-/// The one weight input rule: two decimals. Counts reuse it with zero.
+/// The one weight input rule: two decimals. Counts use `CountInputFormatter`.
 class GramInputFormatter extends TextInputFormatter {
   const GramInputFormatter({this.decimalPlaces = gramDecimalPlaces});
   final int decimalPlaces;

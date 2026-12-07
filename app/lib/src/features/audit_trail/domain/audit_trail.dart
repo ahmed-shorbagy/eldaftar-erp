@@ -44,6 +44,7 @@ class AuditTrailEntry {
     required this.shopSequence,
     required this.businessDate,
     required this.summary,
+    this.detail,
   });
 
   final String id;
@@ -63,6 +64,12 @@ class AuditTrailEntry {
   final String? shopSequence;
   final String? businessDate;
   final String summary;
+
+  /// What was done, written by the server from the operation itself
+  /// (ADR 0058 decision 19): the items, weights, total and payment. Null when
+  /// the action has nothing more to say (a daily note, an opened day, or a
+  /// read through v1). Never the customer, the phone or a note.
+  final String? detail;
 }
 
 class AuditTrailPage {
@@ -168,6 +175,7 @@ AuditTrailEntry _decodeEntry(Object? raw) {
     shopSequence: _optionalSequence(map['shop_sequence']),
     businessDate: _optionalString(map['business_date']),
     summary: summary,
+    detail: _optionalString(map['detail']),
   );
 }
 

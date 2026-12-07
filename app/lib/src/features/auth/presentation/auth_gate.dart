@@ -17,6 +17,7 @@ import '../../invoice_appearance/data/logo_upload_store.dart';
 import '../../audit_trail/domain/audit_trail.dart';
 import '../../broadcasts/domain/broadcast_models.dart';
 import '../../help/domain/help_models.dart';
+import '../../account_removal/domain/account_removal.dart';
 import '../../support/domain/support_models.dart';
 import '../../shop_accounts/domain/shop_account_gateway.dart';
 import '../../shop_accounts/domain/shop_sync.dart';
@@ -46,6 +47,7 @@ class AuthGate extends StatefulWidget {
     this.shopImageGateway,
     this.helpGateway,
     this.supportGateway,
+    this.accountRemovalGateway,
     this.auditTrailGateway,
     this.broadcastGateway,
     this.appVersion,
@@ -65,6 +67,7 @@ class AuthGate extends StatefulWidget {
   final ShopImageGateway? shopImageGateway;
   final HelpGateway? helpGateway;
   final SupportGateway? supportGateway;
+  final AccountRemovalGateway? accountRemovalGateway;
   final AuditTrailGateway? auditTrailGateway;
   final BroadcastGateway? broadcastGateway;
   final String? appVersion;
@@ -238,6 +241,7 @@ class _AuthGateState extends State<AuthGate> {
         shopImageGateway: widget.shopImageGateway,
         helpGateway: widget.helpGateway,
         supportGateway: widget.supportGateway,
+        accountRemovalGateway: widget.accountRemovalGateway,
         auditTrailGateway: widget.auditTrailGateway,
         broadcastGateway: widget.broadcastGateway,
         appVersion: widget.appVersion,

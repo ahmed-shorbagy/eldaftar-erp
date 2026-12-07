@@ -92,9 +92,12 @@ void main() {
     expect(messages.opened.single.host, 'wa.me');
     expect(messages.opened.single.pathSegments.single, '201012345678');
     final text = messages.opened.single.queryParameters['text']!;
-    expect(text, contains('متجر تجريبي'));
-    expect(text, contains('73'));
-    expect(text, contains('1,234.50'));
+    // The owner's default message of 2026-12-07 (ADR 0058 decision 18): the
+    // customer and the shop, no number or total; the PDF before it has both.
+    expect(
+      text,
+      'أهلاً عميل تجريبي، يسعدنا التعامل مع متجر تجريبي، وشكراً لتعاملكم معنا.',
+    );
     expect(
       find.text(
         'فُتحت محادثة العميل ومعها رسالة الفاتورة. أرسلها ثم أكّد هنا.',

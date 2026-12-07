@@ -312,7 +312,7 @@ class _DailyNotesScreenState extends State<DailyNotesScreen> {
     });
     AppMessages.info(
       context,
-      'حُذفت مسودة لم تُرسل من يوم سابق',
+      'حُذفت ملاحظة لم تُرسل من يوم سابق',
       id: 'note-stale-draft',
     );
   }
@@ -1064,14 +1064,15 @@ class _DailyNotesScreenState extends State<DailyNotesScreen> {
         AppMessages.error(
           context,
           action == 'edit' ? 'تعذر حفظ تعديل الملاحظة' : 'تعذر مسح الملاحظة',
-          body: 'رفض الخادم التغيير ولم يُحفظ شيء.',
+          body: 'لم يُقبل التغيير ولم يُحفظ شيء.',
           id: 'note-change:${note.noteId}',
         );
       } else {
         AppMessages.error(
           context,
           FeedbackCopy.unknownOutcome,
-          body: 'لم نتأكد من حفظ تغيير الملاحظة. أعد المحاولة بنفس الطلب.',
+          body:
+              'لم نتأكد من حفظ تغيير الملاحظة. أعد المحاولة؛ لن يُسجَّل مرتين.',
           id: 'note-change:${note.noteId}',
           actionLabel: FeedbackCopy.retry,
           onAction: () => _submitChange(note, action, text),

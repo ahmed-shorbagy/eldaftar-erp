@@ -99,7 +99,7 @@ void main() {
       expect(gateway.protectedBeforeSend, isTrue);
       expect(gateway.closeKeys.length, 1);
       await delegateTap(t, find.text('التحقق من حالة التقفيل'));
-      await delegateTap(t, find.text('إعادة طلب التقفيل نفسه'));
+      await delegateTap(t, find.text('إعادة محاولة التقفيل'));
       expect(closed, isTrue);
       expect(gateway.closeKeys.toSet().length, 1);
       expect(gateway.counted.first, {

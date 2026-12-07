@@ -394,7 +394,7 @@ class _CommandHostState extends State<CommandHost> {
         _error = true;
         _errorCode = null;
         _message = result.statusUnknown
-            ? 'لم يتأكد الحفظ. الطلب محفوظ على الجهاز ولم يُحتسب في الأرصدة.'
+            ? 'لم يتأكد الحفظ. العملية محفوظة على هذا الجهاز ولم تُحتسب في الأرصدة.'
             : 'لم نتأكد من حفظ العملية. أعد المحاولة دون تغيير البيانات أو بدء عملية جديدة.';
       });
       return;
@@ -433,12 +433,12 @@ class _CommandHostState extends State<CommandHost> {
         Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
       if (widget.readOnly)
         const Text(
-          'الاشتراك منتهٍ. هذا النموذج للقراءة ولا يرسل أوامر.',
+          'الاشتراك منتهٍ. هذا النموذج للعرض فقط ولا يحفظ شيئًا.',
           key: Key('command-readonly'),
         ),
       if (_day == null && !widget.readOnly && widget.openDay == null)
         const Text(
-          'لا يوجد يوم عمل مفتوح. افتح اليوم من الدفتر قبل أي أمر.',
+          'لا يوجد يوم عمل مفتوح. افتح اليوم من الدفتر قبل أي عملية.',
           key: Key('command-no-day'),
         ),
       if (_day == null && !widget.readOnly && widget.openDay != null)

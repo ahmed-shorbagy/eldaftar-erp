@@ -88,6 +88,19 @@ export function SubscriberContactReveal({
               {row.phone}
             </Box>
           </Typography>
+          {row.email === null ? (
+            <Typography>
+              {subscriberCopy.contactEmail}: {subscriberCopy.contactMissingEmail}
+            </Typography>
+          ) : (
+            <Box>
+              <Typography>{subscriberCopy.contactEmail}:</Typography>
+              {/* Its own left-to-right line, so a long address wraps whole. */}
+              <Typography dir="ltr" sx={{ overflowWrap: 'anywhere', textAlign: 'right' }}>
+                {row.email}
+              </Typography>
+            </Box>
+          )}
           <Typography>
             {subscriberCopy.contactCountry}:{' '}
             <Box component="span" dir="ltr">

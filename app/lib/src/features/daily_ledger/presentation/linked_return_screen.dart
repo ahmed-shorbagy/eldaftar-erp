@@ -126,7 +126,7 @@ class _LinkedReturnScreenState extends State<LinkedReturnScreen> {
           if (!saved) _key = null;
           _message = saved
               ? 'حالة المرتجع غير معروفة. تحقق قبل المتابعة.'
-              : 'تعذر حفظ طلب المرتجع.';
+              : 'تعذر حفظ المرتجع.';
         });
       }
     } finally {

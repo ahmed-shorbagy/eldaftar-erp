@@ -130,7 +130,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
   void _deny() {
     setState(() {
       _report = null;
-      _error = 'انتهت صلاحية الجلسة. أعد الدخول للمتجر.';
+      _error = 'انتهى تسجيل الدخول. سجّل الدخول مجددًا.';
       _message = null;
       _loading = false;
     });
@@ -197,7 +197,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
         'saved' => 'أُعد ملف التحليلات من الأرقام المؤكدة.',
         'busy' => 'التصدير جارٍ بالفعل.',
         'stale' => 'تغيّرت الأرقام. حدّث ثم صدّر مجددًا.',
-        'denied' => 'انتهت صلاحية الجلسة. لم يُصدَّر الملف.',
+        'denied' => 'انتهى تسجيل الدخول. لم يُصدَّر الملف.',
         'cancelled' => 'أُلغي التصدير.',
         _ => 'تعذر تصدير التحليلات.',
       };

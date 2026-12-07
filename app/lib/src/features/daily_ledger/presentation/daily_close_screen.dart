@@ -7,6 +7,7 @@ import '../../../theme/cash_input.dart';
 import '../../../theme/message_tone.dart';
 import 'package:flutter/material.dart';
 import '../../../theme/gram_input.dart';
+import '../../../theme/count_input.dart';
 
 import '../application/close_count_drafts.dart';
 import '../application/financial_gateway.dart';
@@ -19,7 +20,9 @@ import '../domain/opening_catalog.dart';
 import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 import '../domain/closing_below_zero.dart';
+import '../domain/closing_book.dart';
 import '../domain/closing_item_grid.dart';
+import '../domain/member_count.dart';
 import '../domain/jewelry_items.dart';
 import '../../inventory/application/inventory_gateway.dart';
 import 'closing_below_zero_dialog.dart';
@@ -27,6 +30,7 @@ import 'closing_item_grid_view.dart';
 import 'ledger_form_fields.dart';
 import 'opening_copy.dart';
 import 'ledger_correction_screen.dart';
+import 'member_count_panel.dart';
 import 'trade_item_picker.dart';
 
 class DailyCloseScreen extends StatefulWidget {
@@ -67,6 +71,28 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
   /// fails: every name the shop used is then listed, as before.
   Set<String>? _tableNames;
   bool get _namedCounts => widget.gateway is ClosingObservationGateway;
+
+  /// The close of the owner's notes of 2026-12-07 (ADR 0058; plan M3).
+  bool get _v4 => widget.gateway is ClosingV4Gateway;
+
+  /// The bars and coins to count and the book by item. Null until read: the
+  /// count waits for it, and a failed read says so with a retry.
+  ClosingBook? _book;
+  bool _bookFailed = false;
+
+  /// Owner note A5: «يوجد عيار 14 و22» shows the second table.
+  bool _secondTable = false;
+  ClosingItemGrid _second = const ClosingItemGrid(jewelryKarats: [], rows: []);
+
+  /// The weights the scale tolerance accepted, shown in the review.
+  List<ClosingAcceptedDifference> _accepted = const [];
+
+  /// The list below zero the review was made with; it goes with the close.
+  ClosingBelowZero _reviewBelow = ClosingBelowZero.none;
+
+  /// An employee's count shown for review (owner note A7), and his name.
+  String? _taskId;
+  String? _taskName;
 
   /// The balances below zero on this day. Empty until read, and when the
   /// server cannot say: the close then refuses any difference, as before.
@@ -161,6 +187,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
     for (final entry in _draftKeys.entries)
       if (entry.key.text.trim().isNotEmpty) entry.value: entry.key.text,
     for (final extra in _extraNames) 'extra:${extra.name}': '${extra.karat}',
+    if (_secondTable) 'switch:second': '1',
   };
 
   void _scheduleDraft() {
@@ -193,6 +220,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       if (karat == null || _extraNames.any((e) => e.name == name)) continue;
       _extraNames.add((name: name, category: 'worked_jewelry', karat: karat));
     }
+    if (draft['switch:second'] == '1') _secondTable = true;
     if (_namedCounts) _rebuildGrid();
   }
 
@@ -215,6 +243,9 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         field.clear();
       }
       _extraNames.clear();
+      _secondTable = false;
+      _taskId = null;
+      _taskName = null;
       if (_namedCounts) _rebuildGrid();
       _draft = const {};
       _draftRestored = false;
@@ -236,7 +267,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       context,
       title: 'الخروج من التقفيل؟',
       message:
-          'تبقى الأعداد المدخلة مسودة على هذا الجهاز وتعود عند فتح التقفيل مرة أخرى. لم يُقفل اليوم.',
+          'تبقى الأعداد المدخلة محفوظة على هذا الجهاز وتعود عند فتح التقفيل مرة أخرى. لم يُقفل اليوم.',
       confirmLabel: 'خروج',
       cancelLabel: 'متابعة العدّ',
       confirmKey: const Key('close-leave-confirm'),
@@ -273,8 +304,25 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       _scrap[karat] = _field('scrap:$karat');
     }
     if (_namedCounts) _loadNames();
+    if (_v4) _loadBook();
     _loadBelowZero();
     _restoreDraft();
+  }
+
+  Future<void> _loadBook() async {
+    setState(() => _bookFailed = false);
+    try {
+      final book = await (widget.gateway as ClosingV4Gateway).closingBook(
+        callerUserId: widget.userId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _book = book;
+        _rebuildGrid();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _bookFailed = true);
+    }
   }
 
   /// Reads what is below zero. A failed read leaves the last list.
@@ -409,7 +457,22 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
           );
         }
       }
-      final draft = _grid.toObservations(cells);
+      if (_v4) {
+        for (final row in _second.rows) {
+          for (final karat in row.karats) {
+            final key = ClosingItemGridView.cellKey(row.name, karat);
+            String normalized(String text, int places) =>
+                canonicalNumericEntry(text, decimalPlaces: places) ?? text;
+            cells[(row.name, karat)] = (
+              normalized(_cellCounts[key]?.text ?? '', 0),
+              _showWeights
+                  ? normalized(_cellGrams[key]?.text ?? '', gramDecimalPlaces)
+                  : '',
+            );
+          }
+        }
+      }
+      final draft = _v4 ? _countDraft(cells) : _grid.toObservations(cells);
       if (draft is ClosingGridRejected) {
         setState(
           () => _error = draft.issue == ClosingGridIssue.weightWithoutCount
@@ -464,7 +527,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       }
     }
     final counted = <String, Object?>{
-      if (_namedCounts) 'version': 2,
+      if (_namedCounts && !_v4) 'version': 2,
       'cash': cash,
       'stock': stock,
       'scrap': scrap,
@@ -475,6 +538,10 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
     if (!below.isEmpty) {
       final skip = await showBelowZeroDialog(context, below);
       if (!mounted || !skip) return;
+    }
+    if (_v4) {
+      _reviewV4(counted, below);
+      return;
     }
     if (!(_namedCounts
         ? closingObservationsMatchSkipping(counted, expected, below)
@@ -496,7 +563,55 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
     });
   }
 
+  /// The stock rows of both tables; the second only while it is shown.
+  ClosingGridDraft _countDraft(Map<(String, int), (String, String)> cells) {
+    final main = _grid.toObservations(cells);
+    if (main is! ClosingGridReady || !_secondTable) return main;
+    final second = _second.toObservations(cells);
+    if (second is! ClosingGridReady) return second;
+    return ClosingGridReady([...main.stock, ...second.stock]);
+  }
+
+  void _reviewV4(Map<String, Object?> counted, ClosingBelowZero below) {
+    final check = closingCountsMatchV4(
+      counts: counted,
+      book: widget.day.counts!,
+      closing: _book!,
+      below: below,
+    );
+    switch (check) {
+      case ClosingCountMatches(:final differences):
+        setState(() {
+          _review = counted;
+          _accepted = differences;
+          _reviewBelow = below;
+          _skipped = below.isEmpty ? null : below;
+          _error = null;
+        });
+      case ClosingCountDiffers(:final missingKarats):
+        setState(() {
+          _review = null;
+          _skipped = null;
+          _error = missingKarats.isNotEmpty && !_secondTable
+              ? 'الدفتر فيه ذهب عيار ${missingKarats.join(' و')}. شغّل «يوجد عيار 14 و22» واكتب عدده.'
+              : below.isEmpty
+              ? 'يوجد فرق بين العد الفعلي والأرصدة المسجلة. الوزن يُقبل بفرق 0.05 جرام فوق أو تحت، والعدد والنقدية بلا فرق.'
+              : 'يوجد فرق بين العد الفعلي والأرصدة المسجلة في غير الأرصدة التي بالسالب. صحح الفرق قبل التقفيل.';
+        });
+      case ClosingCountInvalid():
+        setState(() {
+          _review = null;
+          _skipped = null;
+          _error = 'تعذر قراءة العد. راجع الخانات ثم أعد المراجعة.';
+        });
+    }
+  }
+
   void _rebuildGrid() {
+    if (_v4) {
+      _rebuildCountGrids();
+      return;
+    }
     // Without the lines below zero, so a category and karat that holds
     // nothing else is sent as a count of zero.
     final stock =
@@ -532,6 +647,129 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
         _cellGrams.putIfAbsent(key, () => _field('gram:$key'));
       }
     }
+  }
+
+  /// The jewelry items to count: the shop's names he did not delete, the
+  /// items on «الجرد الفوري», the ones he adds while counting, and every
+  /// item the book holds, so nothing with stock is left out.
+  void _rebuildCountGrids() {
+    final names = shopJewelryItems(
+      _itemStates,
+      alsoKnown: [
+        for (final product in _products)
+          if (product.category == 'worked_jewelry' &&
+              (_tableNames?.contains(canonicalJewelryName(product.name)) ??
+                  true))
+            product.name,
+        for (final extra in _extraNames) extra.name,
+        for (final item in _book?.items ?? const <ClosingBookItem>[])
+          item.itemName,
+      ],
+    );
+    _grid = ClosingItemGrid.forCount(
+      karats: ClosingItemGrid.mainKarats,
+      jewelryNames: names,
+      pieces: [for (final piece in _book?.pieces ?? const []) piece.row],
+    );
+    _second = ClosingItemGrid.forCount(
+      karats: ClosingItemGrid.secondKarats,
+      jewelryNames: names,
+    );
+    for (final grid in [_grid, _second]) {
+      for (final row in grid.rows) {
+        for (final karat in row.karats) {
+          final key = ClosingItemGridView.cellKey(row.name, karat);
+          _cellCounts.putIfAbsent(key, () => _field('cell:$key'));
+          _cellGrams.putIfAbsent(key, () => _field('gram:$key'));
+        }
+      }
+    }
+  }
+
+  /// Owner note A7: an employee's count that did not match is put in the
+  /// form. He adds the cash, reviews it and closes; the close names the task.
+  void _reviewMemberCount(MemberCountEntry member) {
+    final observations = member.task?.observations;
+    if (observations == null || _busy || _key != null) return;
+    setState(() {
+      for (final field in _cellCounts.values) {
+        field.clear();
+      }
+      for (final field in _cellGrams.values) {
+        field.clear();
+      }
+      for (final field in _scrap.values) {
+        field.clear();
+      }
+      var weights = false;
+      final stock = observations['stock'];
+      if (stock is List) {
+        for (final row in stock.whereType<Map>()) {
+          final name = row['item_name'];
+          final karat = row['karat'];
+          if (name is! String || karat is! int) continue;
+          if (ClosingItemGrid.secondKarats.contains(karat)) _secondTable = true;
+          if (row['category'] == 'worked_jewelry' &&
+              !_grid.rows.any((candidate) => candidate.name == name)) {
+            _extraNames.add((
+              name: name,
+              category: 'worked_jewelry',
+              karat: karat,
+            ));
+          }
+        }
+        _rebuildGrid();
+        for (final row in stock.whereType<Map>()) {
+          final key = ClosingItemGridView.cellKey(
+            '${row['item_name']}',
+            row['karat'] is int ? row['karat'] as int : 0,
+          );
+          _cellCounts[key]?.text = '${row['count'] ?? ''}';
+          final milligrams = BigInt.tryParse('${row['milligrams']}');
+          if (milligrams != null) {
+            weights = true;
+            _cellGrams[key]?.text = twoDecimalGrams(milligrams);
+          }
+        }
+      }
+      final scrap = observations['scrap'];
+      if (scrap is List) {
+        for (final row in scrap.whereType<Map>()) {
+          final milligrams = BigInt.tryParse('${row['milligrams']}');
+          final field = _scrap[row['karat']];
+          if (milligrams != null && field != null) {
+            field.text = twoDecimalGrams(milligrams);
+          }
+        }
+      }
+      if (weights) _showWeights = true;
+      _taskId = member.task!.taskId;
+      _taskName = member.displayName;
+      _review = null;
+      _skipped = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _skip() async {
+    if (_busy || _unknown || _key != null) return;
+    final skip = await showAppConfirm(
+      context,
+      title: 'تقفيل اليوم بدون عدّ؟',
+      message: 'تبقى الأرصدة كما هي.',
+      confirmLabel: 'تقفيل اليوم',
+      confirmKey: const Key('close-skip-confirm'),
+      cancelKey: const Key('close-skip-cancel'),
+    );
+    if (!mounted || !skip) return;
+    await _submit(
+      skipCount: const {
+        'mode': 'skip',
+        'counts': null,
+        'below_zero': null,
+        'task_id': null,
+      },
+    );
   }
 
   Future<void> _addClosingItem() async {
@@ -619,30 +857,52 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
     return true;
   }
 
-  Future<void> _submit() async {
-    if (_busy || _review == null) return;
+  Future<void> _submit({Map<String, Object?>? skipCount}) async {
+    if (_busy || (_review == null && skipCount == null)) return;
     setState(() {
       _busy = true;
       _key ??= newIdempotencyKey();
     });
     try {
+      final close =
+          skipCount ??
+          <String, Object?>{
+            'mode': 'count',
+            'counts': _review,
+            'below_zero': _reviewBelow.wire,
+            'task_id': _taskId,
+          };
       await _pending.save(
         widget.userId,
         widget.shopId,
         PendingFinancialCommand(
           key: _key!,
           kind: 'close_day',
-          body: {
-            'p_idempotency_key': _key!,
-            'p_day_id': widget.day.dayId,
-            'p_expected_version': widget.day.dayVersion,
-            'p_counts': _review!,
-            if (_skipped != null) 'p_below_zero': _skipped!.wire,
-          },
+          body: _v4
+              ? {
+                  'p_idempotency_key': _key!,
+                  'p_day_id': widget.day.dayId,
+                  'p_expected_version': widget.day.dayVersion,
+                  'p_close': close,
+                }
+              : {
+                  'p_idempotency_key': _key!,
+                  'p_day_id': widget.day.dayId,
+                  'p_expected_version': widget.day.dayVersion,
+                  'p_counts': _review!,
+                  if (_skipped != null) 'p_below_zero': _skipped!.wire,
+                },
         ),
       );
       final gateway = widget.gateway;
-      final result = _skipped != null && gateway is ClosingBelowZeroGateway
+      final result = _v4
+          ? await (gateway as ClosingV4Gateway).closeDayV4(
+              callerUserId: widget.userId,
+              idempotencyKey: _key!,
+              expected: widget.day,
+              close: close,
+            )
+          : _skipped != null && gateway is ClosingBelowZeroGateway
           ? await (gateway as ClosingBelowZeroGateway).closeDaySkipping(
               callerUserId: widget.userId,
               idempotencyKey: _key!,
@@ -680,10 +940,16 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
             _review = null;
             _skipped = null;
           }
+          if (result.code == 'task_unavailable') {
+            _taskId = null;
+            _taskName = null;
+          }
           _error = changed
               ? 'تغيّرت الأرصدة التي بالسالب. اضغط «مراجعة العد» لعرضها من جديد. لم تُقفل اليومية.'
-              : result.code == 'stale_day'
+              : result.code == 'stale_day' || result.code == 'day_closed'
               ? 'تغير يوم العمل. حدّث الدفتر ثم أعد العد.'
+              : result.code == 'task_unavailable'
+              ? 'لم يعد عدّ الموظف متاحاً للمراجعة. العدّ في النموذج باقٍ؛ راجعه ثم أكّد. لم تُقفل اليومية.'
               : 'تعذر تقفيل اليومية. تحقق من الأرصدة والصلاحية.';
           _key = null;
         });
@@ -694,7 +960,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
       if (mounted) {
         setState(() {
           _unknown = true;
-          _error = 'تعذر حفظ طلب التقفيل أو تأكيده. تحقق من الحالة.';
+          _error = 'تعذر حفظ التقفيل أو تأكيده. تحقق من الحالة.';
         });
       }
     } finally {
@@ -756,17 +1022,50 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                     AppBanner(
                       key: const Key('close-draft-restored'),
                       tone: MessageTone.info,
-                      title: 'استُعيدت مسودة العدّ من هذا الجهاز',
+                      title: 'استُعيدت الأعداد المحفوظة على هذا الجهاز',
                       message: 'راجع الأعداد قبل المراجعة.',
-                      actionLabel: 'مسح المسودة',
+                      actionLabel: 'مسح الأعداد',
                       actionKey: const Key('close-draft-discard'),
                       onAction: _busy || _key != null ? null : _discardDraft,
                     ),
                   ],
                   const SizedBox(height: 4),
-                  const Text(
-                    'أدخل ما عُدّ فعلياً. يمنع أي فرق التقفيل حتى تتم تسويته.',
+                  Text(
+                    _v4
+                        ? 'أدخل ما عُدّ فعلياً. الوزن يُقبل بفرق 0.05 جرام فوق أو تحت ولا يتغير الجرد؛ العدد والنقدية بلا فرق.'
+                        : 'أدخل ما عُدّ فعلياً. يمنع أي فرق التقفيل حتى تتم تسويته.',
                   ),
+                  if (_v4 && widget.gateway is MemberCountGateway) ...[
+                    const SizedBox(height: 16),
+                    MemberCountPanel(
+                      gateway: widget.gateway as MemberCountGateway,
+                      userId: widget.userId,
+                      reviewingTaskId: _taskId,
+                      locked: _busy || _unknown || _key != null,
+                      onReview: _reviewMemberCount,
+                    ),
+                    const SizedBox(height: 8),
+                    const Divider(),
+                  ],
+                  if (_taskName != null) ...[
+                    const SizedBox(height: 8),
+                    AppBanner(
+                      key: const Key('close-member-review'),
+                      tone: MessageTone.info,
+                      title: 'معروض عدّ $_taskName',
+                      message:
+                          'اكتب النقدية وصحح ما يلزم ثم «مراجعة العد». يُسجَّل أنه عدّ وأنك أكدت التقفيل.',
+                      actionLabel: 'إلغاء',
+                      actionKey: const Key('close-member-review-cancel'),
+                      onAction: _busy || _key != null
+                          ? null
+                          : () => setState(() {
+                              _taskId = null;
+                              _taskName = null;
+                              _review = null;
+                            }),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Text('النقدية', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
@@ -793,7 +1092,66 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  if ((counts['stock'] as List).isNotEmpty) ...[
+                  if (_v4) ...[
+                    const SizedBox(height: 12),
+                    Text('المخزون', style: theme.textTheme.titleMedium),
+                    if (_book == null && _bookFailed)
+                      AppBanner(
+                        key: const Key('close-book-failed'),
+                        tone: MessageTone.warning,
+                        title: 'تعذر تحميل أصناف التقفيل',
+                        message: 'لا تُراجَع الأعداد قبل تحميلها.',
+                        actionLabel: 'إعادة المحاولة',
+                        actionKey: const Key('close-book-retry'),
+                        onAction: _loadBook,
+                      )
+                    else if (_book == null)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            key: Key('close-book-loading'),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      ClosingItemGridView(
+                        grid: _grid,
+                        counts: _cellCounts,
+                        weights: _cellGrams,
+                        showWeights: _showWeights,
+                        readOnly: _busy || _unknown || _review != null,
+                        onShowWeights: (value) =>
+                            setState(() => _showWeights = value),
+                        onAddItem: _addClosingItem,
+                      ),
+                      SwitchListTile(
+                        key: const Key('close-second-table'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('يوجد عيار 14 و22'),
+                        value: _secondTable,
+                        onChanged: _busy || _unknown || _review != null
+                            ? null
+                            : (value) => setState(() {
+                                _secondTable = value;
+                                _scheduleDraft();
+                              }),
+                      ),
+                      if (_secondTable)
+                        ClosingItemGridView(
+                          key: const Key('close-second-grid'),
+                          grid: _second,
+                          counts: _cellCounts,
+                          weights: _cellGrams,
+                          showWeights: _showWeights,
+                          readOnly: _busy || _unknown || _review != null,
+                          onShowWeights: (value) =>
+                              setState(() => _showWeights = value),
+                          controls: false,
+                        ),
+                    ],
+                  ],
+                  if (!_v4 && (counts['stock'] as List).isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Text('المخزون', style: theme.textTheme.titleMedium),
                     if (_namedCounts)
@@ -858,9 +1216,7 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                             onTapOutside: dismissKeyboardOnTapOutside,
                             enableSuggestions: false,
                             keyboardType: TextInputType.number,
-                            inputFormatters: const [
-                              GramInputFormatter(decimalPlaces: 0),
-                            ],
+                            inputFormatters: const [CountInputFormatter()],
                             decoration: ledgerFieldDecoration(
                               context,
                               label: 'العدد',
@@ -906,10 +1262,26 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
                     Card(
                       key: _reviewKey,
                       color: theme.colorScheme.primaryContainer,
-                      child: const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          'الأعداد والنقد والكسر والأوزان المدخلة تطابق الدفتر. وزن المخزون الفارغ لم يُقَس. سيُغلق يوم العمل بعد التأكيد؛ لن تتغير الأرصدة.',
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'الأعداد والنقد والكسر والأوزان المدخلة تطابق الدفتر. وزن المخزون الفارغ لم يُقَس. سيُغلق يوم العمل بعد التأكيد؛ لن تتغير الأرصدة.',
+                            ),
+                            if (_accepted.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                'فرق ميزان مقبول، يُسجَّل ولا يتغير الجرد:',
+                                key: Key('close-accepted-differences'),
+                              ),
+                              for (final difference in _accepted)
+                                Text(
+                                  '${difference.itemName ?? 'كسر'} عيار ${difference.karat}: كتبت ${twoDecimalGrams(difference.typed)} والدفتر ${twoDecimalGrams(difference.book)} جرام',
+                                ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -958,30 +1330,55 @@ class _DailyCloseScreenState extends State<DailyCloseScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: FilledButton(
-              key: Key(
-                _unknown
-                    ? 'close-check-status'
-                    : _review == null
-                    ? 'close-review'
-                    : 'close-confirm',
-              ),
-              onPressed: _busy || _checking
-                  ? null
-                  : _unknown
-                  ? _reconcile
-                  : _review == null
-                  ? _checkCounts
-                  : _submit,
-              child: Text(
-                _busy
-                    ? 'بانتظار تأكيد الحفظ'
-                    : _unknown
-                    ? 'التحقق من الحالة'
-                    : _review == null
-                    ? 'مراجعة العد'
-                    : 'تأكيد تقفيل اليومية',
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    key: Key(
+                      _unknown
+                          ? 'close-check-status'
+                          : _review == null
+                          ? 'close-review'
+                          : 'close-confirm',
+                    ),
+                    onPressed:
+                        _busy ||
+                            _checking ||
+                            (_v4 && _book == null && !_unknown)
+                        ? null
+                        : _unknown
+                        ? _reconcile
+                        : _review == null
+                        ? _checkCounts
+                        : _submit,
+                    child: Text(
+                      _busy
+                          ? 'بانتظار تأكيد الحفظ'
+                          : _unknown
+                          ? 'التحقق من الحالة'
+                          : _review == null
+                          ? 'مراجعة العد'
+                          : 'تأكيد تقفيل اليومية',
+                    ),
+                  ),
+                ),
+                // Owner note B7 of 2026-12-07: «يدوس تخطي ومع قفل اليوم».
+                if (_v4 && _review == null && !_unknown) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('close-skip'),
+                      onPressed: _busy || _checking || _key != null
+                          ? null
+                          : _skip,
+                      child: const Text(
+                        'تخطي وتقفيل اليوم',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),

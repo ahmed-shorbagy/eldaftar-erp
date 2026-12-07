@@ -69,7 +69,10 @@ void main() {
   ) async {
     final remote = FakeRepairs();
     await pumpRepair(tester, gateway: remote, locker: BrokenLocker());
-    expect(find.textContaining('تعذّر قراءة الطلب المحفوظ'), findsOneWidget);
+    expect(
+      find.textContaining('تعذّر قراءة ما حُفظ على هذا الجهاز'),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('repair-new')))
@@ -92,7 +95,10 @@ void main() {
       );
       final locker = MemoryLocker()..stored = pending;
       await pumpRepair(tester, gateway: FakeRepairs(), locker: locker);
-      expect(find.textContaining('طلب دفتر محفوظ'), findsOneWidget);
+      expect(
+        find.textContaining('عملية في الدفتر لم يتأكد حفظها'),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<FilledButton>(find.byKey(const Key('repair-new')))
@@ -130,7 +136,7 @@ void main() {
       ticks.notifyListeners();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('repair-handover-open')), findsNothing);
-      expect(find.textContaining('للقراءة فقط'), findsOneWidget);
+      expect(find.textContaining('للعرض فقط'), findsOneWidget);
     },
   );
 

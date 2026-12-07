@@ -3,6 +3,8 @@ export type SubscriberContactRow = {
   phone: string
   countryCode: string
   locationDisplayAr: string | null
+  /** The shop's email (ADR 0060, amending ADR 0032); null when none is stored. */
+  email: string | null
 }
 
 export type SubscriberContactGateway = {
@@ -31,10 +33,16 @@ export function parseSubscriberContact(value: unknown): SubscriberContactRow {
   if (location !== null && typeof location !== 'string') {
     throw new SubscriberContactError('invalid')
   }
+  if (!('email' in row)) throw new SubscriberContactError('invalid')
+  const email = row.email
+  if (email !== null && typeof email !== 'string') {
+    throw new SubscriberContactError('invalid')
+  }
   return {
     shopId: row.shop_id,
     phone: row.phone,
     countryCode: row.country_code,
     locationDisplayAr: location,
+    email: email === null || email.trim() === '' ? null : email,
   }
 }

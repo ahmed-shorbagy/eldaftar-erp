@@ -25,6 +25,11 @@ import { tokens } from '../theme/tokens.ts'
 import { subscriberCopy } from './copy.ts'
 import type { SubscriberContactGateway } from './SubscriberContactGateway.ts'
 import { SubscriberContactReveal } from './SubscriberContactReveal.tsx'
+import type { SubscriptionDatesGateway } from './SubscriptionDatesGateway.ts'
+import { SubscriptionDatesEditor } from './SubscriptionDatesEditor.tsx'
+import { ShopAccountActions } from '../shopAccounts/ShopAccountActions.tsx'
+import type { ShopAccountGateway } from '../shopAccounts/ShopAccountGateway.ts'
+import { ShopAccountRequestsPanel } from '../shopAccounts/ShopAccountRequestsPanel.tsx'
 import {
   SubscriberDirectoryError,
   type SubscriberDirectoryGateway,
@@ -80,6 +85,8 @@ type DetailState =
 export function SubscriberDirectory({
   gateway,
   contactGateway = null,
+  datesGateway = null,
+  accountGateway = null,
   onAccessLost,
   selectedShopId = null,
   onSelectedShopChange,
@@ -89,6 +96,10 @@ export function SubscriberDirectory({
 }: {
   gateway: SubscriberDirectoryGateway
   contactGateway?: SubscriberContactGateway | null
+  /** Setting the subscription dates (ADR 0060); left out without it. */
+  datesGateway?: SubscriptionDatesGateway | null
+  /** Deleting and resetting a shop's account (ADR 0059); left out without it. */
+  accountGateway?: ShopAccountGateway | null
   onAccessLost: () => void
   /** When `onSelectedShopChange` is given, the open detail follows this id (for example from the URL). */
   selectedShopId?: string | null
@@ -111,6 +122,7 @@ export function SubscriberDirectory({
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error' | 'accessLost'>('loading')
   const [page, setPage] = useState<SubscriberPage | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [accountNotice, setAccountNotice] = useState<string | null>(null)
   const [detail, setDetail] = useState<DetailState | null>(null)
   const [detailReload, setDetailReload] = useState(0)
   // Adopt a status that arrives from outside (a link or back/forward) during
@@ -334,6 +346,19 @@ export function SubscriberDirectory({
           {subscriberCopy.statusIndependence}
         </Typography>
       </Box>
+
+      {accountGateway && (
+        <ShopAccountRequestsPanel
+          gateway={accountGateway}
+          onAccessLost={onAccessLost}
+          onChanged={() => setRefreshToken((value) => value + 1)}
+        />
+      )}
+      {accountNotice && (
+        <Alert severity="success" role="status" onClose={() => setAccountNotice(null)}>
+          {accountNotice}
+        </Alert>
+      )}
 
       <Box
         component="form"
@@ -585,6 +610,25 @@ export function SubscriberDirectory({
                   </Button>
                 </Box>
               )}
+              {datesGateway && (
+                <SubscriptionDatesEditor
+                  key={shownDetail.detail.shopId}
+                  shopId={shownDetail.detail.shopId}
+                  startsAt={shownDetail.detail.entitlementStartsAt}
+                  expiresAt={shownDetail.detail.entitlementExpiresAt}
+                  gateway={datesGateway}
+                  onChanged={() => setDetailReload((value) => value + 1)}
+                  onAccessLost={() => {
+                    requestRef.current += 1
+                    detailRef.current += 1
+                    setPage(null)
+                    setDetail(null)
+                    setNotice(null)
+                    setPhase('accessLost')
+                    onAccessLost()
+                  }}
+                />
+              )}
               {contactGateway && (
                 <SubscriberContactReveal
                   shopId={shownDetail.detail.shopId}
@@ -614,6 +658,29 @@ export function SubscriberDirectory({
                   onAccessLost()
                 }}
               />
+              {accountGateway && (
+                <ShopAccountActions
+                  key={`account-${shownDetail.detail.shopId}`}
+                  shopId={shownDetail.detail.shopId}
+                  shopName={shownDetail.detail.shopName}
+                  gateway={accountGateway}
+                  onDeleted={(message) => {
+                    closeDetail()
+                    setAccountNotice(message)
+                    setRefreshToken((value) => value + 1)
+                  }}
+                  onReset={() => setDetailReload((value) => value + 1)}
+                  onAccessLost={() => {
+                    requestRef.current += 1
+                    detailRef.current += 1
+                    setPage(null)
+                    setDetail(null)
+                    setNotice(null)
+                    setPhase('accessLost')
+                    onAccessLost()
+                  }}
+                />
+              )}
             </>
           )}
         </DialogContent>

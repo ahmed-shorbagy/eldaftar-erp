@@ -28,26 +28,26 @@ String deviceReminderText(DeviceReminderState s) => switch (s) {
   DeviceReminderState.preparing =>
     'جارٍ التحقق من البيانات وإعداد تذكيرات الجهاز…',
   DeviceReminderState.registered =>
-    'اكتملت مطابقة طلبات الجهاز مع النظام. لا يثبت ذلك عرض التنبيه أو قراءته.',
-  DeviceReminderState.pending => 'جدولة الجهاز معلقة؛ لم يؤكدها النظام.',
+    'تم ضبط التذكيرات على هذا الهاتف. هذا لا يضمن ظهور التنبيه أو قراءته.',
+  DeviceReminderState.pending => 'لم يتأكد ضبط التذكير على هذا الهاتف بعد.',
   DeviceReminderState.failed =>
-    'تعذرت مطابقة طلبات الجهاز. الإلغاء أو الجدولة ما زال بحاجة إلى إعادة المحاولة.',
+    'تعذر ضبط التذكيرات على هذا الهاتف. أعد المحاولة.',
   DeviceReminderState.permissionDenied =>
-    'الإشعارات محظورة أو معطلة في إعدادات النظام.',
+    'الإشعارات محظورة أو معطلة في إعدادات الهاتف.',
   DeviceReminderState.unsupported =>
     'إعداد الإشعارات غير مدعوم أو غير متاح في هذه النسخة.',
   DeviceReminderState.missed =>
     'فات وقت التذكير؛ لن يُرسل تنبيه متأخر تلقائيًا.',
   DeviceReminderState.outsideHorizon =>
-    'خارج نطاق ٣٠ يومًا. يحتاج الجهاز إلى فتح التطبيق لاحقًا للمطابقة.',
+    'خارج نطاق ٣٠ يومًا. افتح التطبيق لاحقًا ليُضبط التذكير.',
   DeviceReminderState.capacity =>
-    'تجاوز سعة ٣٢ طلبًا على الجهاز. لم يُجدول هذا الموعد.',
+    'وصل الهاتف إلى حد ٣٢ تذكيرًا. لم يُضبط تذكير هذا الموعد.',
   DeviceReminderState.invalidTime =>
     'وقت غير موجود أو ملتبس بعد تغيير التاريخ أو المنطقة الزمنية. اختر وقتًا آخر.',
   DeviceReminderState.stale =>
-    'تعذرت قراءة بيانات حديثة. قد تبقى تذكيرات قديمة حتى المطابقة.',
+    'تعذرت قراءة بيانات حديثة. قد تبقى تذكيرات قديمة حتى يُعاد ضبطها.',
   DeviceReminderState.clockMismatch =>
-    'ساعة الجهاز تختلف عن وقت الخادم. صحح ساعة النظام ثم أعد المطابقة.',
+    'ساعة الهاتف غير مضبوطة. اضبط الساعة ثم أعد ضبط التذكيرات.',
 };
 String nativeFailure(String? code) => switch (code) {
   'unresolved_wall_time' =>
@@ -55,7 +55,7 @@ String nativeFailure(String? code) => switch (code) {
   'invalid_time' => 'أدخل وقتًا صحيحًا بصيغة ساعة:دقيقة من 00:00 إلى 23:59.',
   'due_date_required' => 'أضف تاريخ استحقاق أولًا.',
   'stale_native' || 'stale_native_cursor' =>
-    'تغير الرصيد أو الموعد أو توقيت المحل. أعد القراءة والمراجعة.',
+    'تغير الرصيد أو الموعد أو توقيت المحل. أعد التحميل والمراجعة.',
   _ => dueFailure(code ?? 'read'),
 };
 
@@ -407,8 +407,7 @@ class _DebtNativeScreenState extends State<DebtNativeScreen>
       _fresh = false;
       _error = out.error == null ? null : nativeFailure(out.error);
       if (out.receipt != null) {
-        _success =
-            'حُفظ وقت التذكير بعد تأكيد الخادم. جدولة الجهاز مرحلة مستقلة.';
+        _success = 'تم حفظ وقت التذكير. ضبطه على هذا الهاتف خطوة منفصلة.';
         _draft = false;
       }
     });
@@ -493,20 +492,20 @@ class _DebtNativeScreenState extends State<DebtNativeScreen>
                   ),
                 if (!widget.canWrite())
                   const Text(
-                    'الحساب للقراءة فقط. تستمر التذكيرات المؤكدة، ويمكن تعطيل هذا الجهاز.',
+                    'الحساب للعرض فقط. تستمر التذكيرات المؤكدة، ويمكن تعطيل هذا الجهاز.',
                   ),
                 if (_foreign != null)
                   const Text(
-                    'يوجد طلب آخر محفوظ. عد إلى الدفتر لمتابعته.',
+                    'توجد عملية أخرى لم يتأكد حفظها. عد إلى الدفتر لإكمالها.',
                     key: Key('native-foreign'),
                   ),
                 if (_pending != null) ...[
                   const Text(
-                    'وقت التذكير بانتظار تأكيد الخادم. يبقى الطلب الأصلي محفوظًا.',
+                    'وقت التذكير بانتظار تأكيد الحفظ، وهو محفوظ على هذا الجهاز.',
                     key: Key('native-pending'),
                   ),
                   _button(
-                    'متابعة الطلب الأصلي',
+                    'إكمال الحفظ',
                     () => _confirm(retry: true),
                     'native-retry',
                   ),
@@ -658,7 +657,7 @@ class _DebtNativeScreenState extends State<DebtNativeScreen>
                     ),
                   ),
                   const Text(
-                    'تنبيهات نظام اختيارية لمرة واحدة خلال ٣٠ يومًا وبحد أقصى ٣٢ طلبًا. الإذن لا يعني الجدولة، والجدولة لا تثبت العرض. قد يؤخر النظام التنبيه، ويعتمد الصوت على إعداداته وساعة الجهاز.',
+                    'تنبيهات اختيارية على الهاتف لمرة واحدة خلال ٣٠ يومًا وبحد أقصى ٣٢ تذكيرًا. السماح بالإشعارات لا يعني ضبط التذكير، وضبطه لا يضمن ظهوره. قد يؤخر الهاتف التنبيه، ويعتمد الصوت على إعداداته وساعته.',
                   ),
                   const Text(
                     'المحتوى على شاشة القفل عام بلا أسماء أو مبالغ. قد تتكرر التنبيهات على أجهزتك المفعلة، وقد يظهر تنبيه قديم إن لم يتصل الجهاز بعد سداد أو إلغاء أو فقد الوصول.',
@@ -680,19 +679,19 @@ class _DebtNativeScreenState extends State<DebtNativeScreen>
                     ),
                   if (device != null)
                     _button(
-                      'إعادة مطابقة طلبات الجهاز',
+                      'إعادة ضبط التذكيرات',
                       () => _deviceAction(device.reconcile),
                       'native-reconcile',
                     ),
                   if (device != null &&
                       report.state != DeviceReminderState.unsupported)
                     _button(
-                      'فتح إعدادات إشعارات النظام',
+                      'فتح إعدادات الإشعارات في الهاتف',
                       () => _deviceAction(() async {
                         if (!await device.port.openSettings() && mounted) {
                           setState(
                             () => _error =
-                                'إعدادات الإشعارات غير متاحة. افتح إعدادات النظام ثم إشعارات الدفتر.',
+                                'إعدادات الإشعارات غير متاحة. افتح إعدادات الهاتف ثم إشعارات الدفتر.',
                           );
                         }
                       }),
@@ -711,7 +710,7 @@ class _DebtNativeScreenState extends State<DebtNativeScreen>
                     ),
                 ],
                 if (!_loading && !_fresh && _access)
-                  _button('إعادة القراءة', () => _load(), 'native-reload'),
+                  _button('إعادة التحميل', () => _load(), 'native-reload'),
               ],
             ),
           ),

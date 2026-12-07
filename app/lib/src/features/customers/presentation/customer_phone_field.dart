@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/count_input.dart';
+
 import '../domain/customer_rules.dart';
 import '../domain/phone_countries.dart';
 
@@ -156,6 +158,7 @@ class CustomerPhoneFieldState extends State<CustomerPhoneField> {
                 controller: _national,
                 enabled: widget.enabled,
                 keyboardType: TextInputType.phone,
+                inputFormatters: const [EnglishDigitsInputFormatter()],
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: widget.label,

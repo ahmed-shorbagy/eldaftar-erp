@@ -188,13 +188,13 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
     if (command != null) {
       return [
         const Text(
-          'طلب نسخة عرض بانتظار التأكيد. أعد التحقق دون تغيير البيانات.',
+          'نسخة الفاتورة بانتظار تأكيد الحفظ. أعد التحقق دون تغيير البيانات.',
         ),
         OutlinedButton(
           key: const Key('invoice-presentation-retry'),
           style: _button,
           onPressed: _busy ? null : _retryPresentation,
-          child: const Text('إعادة التحقق من طلب النسخة'),
+          child: const Text('إعادة التحقق من النسخة'),
         ),
       ];
     }
@@ -329,7 +329,7 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
               _command = pending;
               _editions = null;
               _message =
-                  'طلب نسخة عرض بانتظار التأكيد. أعد التحقق دون تغيير البيانات.';
+                  'نسخة الفاتورة بانتظار تأكيد الحفظ. أعد التحقق دون تغيير البيانات.';
             });
           }
           return;
@@ -337,7 +337,7 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
         if (mounted) {
           setState(
             () => _message =
-                'يوجد طلب آخر بانتظار التأكيد. أكمله قبل إصدار نسخة جديدة.',
+                'توجد عملية أخرى بانتظار التأكيد. أكملها قبل إصدار نسخة جديدة.',
           );
         }
         return;
@@ -835,13 +835,13 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
 
   String _outcomeText(InvoiceCommandOutcome outcome) {
     if (outcome.receipt != null && outcome.error == null) {
-      return 'حُفظت النسخة الموسومة على الخادم. هذا ليس إرسالًا.';
+      return 'تم حفظ النسخة الموسومة. هذا ليس إرسالًا.';
     }
     if (outcome.error == 'shop_not_active') {
       return 'انتهى الاشتراك. لا يمكن إنشاء نسخة موسومة جديدة. يبقى تصدير النسخ المحفوظة والمستند الأصلي متاحًا.';
     }
     if (outcome.pending != null && outcome.error == null) {
-      return 'طلب نسخة عرض بانتظار التأكيد. أعد التحقق دون تغيير البيانات.';
+      return 'نسخة الفاتورة بانتظار تأكيد الحفظ. أعد التحقق دون تغيير البيانات.';
     }
     return _failure(outcome.error);
   }
@@ -856,9 +856,9 @@ class _InvoiceCopyPanelState extends State<InvoiceCopyPanel> {
     'shop_not_active' =>
       'انتهى الاشتراك. لا يمكن إنشاء نسخة موسومة جديدة. يبقى تصدير النسخ المحفوظة والمستند الأصلي متاحًا.',
     'payload_mismatch' =>
-      'الطلب المحفوظ لا يطابق هذه البيانات. لا تُرسل نسخة أخرى.',
+      'البيانات تختلف عن المحاولة المحفوظة. لا ترسلها مرة أخرى.',
     'other_pending' =>
-      'يوجد طلب آخر بانتظار التأكيد. أكمله قبل إصدار نسخة جديدة.',
+      'توجد عملية أخرى بانتظار التأكيد. أكملها قبل إصدار نسخة جديدة.',
     _ => 'تعذر إكمال النسخة. أعد المحاولة.',
   };
 }

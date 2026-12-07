@@ -1,5 +1,7 @@
 import '../domain/closing_below_zero.dart';
+import '../domain/closing_book.dart';
 import '../domain/financial_draft.dart';
+import '../domain/member_count.dart';
 import 'pending_financial_command.dart';
 
 sealed class FinancialCommandResult {
@@ -84,6 +86,75 @@ abstract interface class ClosingBelowZeroGateway {
     required String taskId,
     required Map<String, Object?> cash,
     required Map<String, Object?> belowZero,
+  });
+}
+
+/// The close of the owner's notes of 2026-12-07 (ADR 0058; plan M3): the
+/// scale tolerance, karats 14 and 22, bars and coins by item, and the close
+/// without a count. Older builds keep the older close commands.
+abstract interface class ClosingV4Gateway {
+  /// The bars and coins to count and the book by item. Throws when it cannot
+  /// be read: the count then waits, it is never compared with a guess.
+  Future<ClosingBook> closingBook({required String callerUserId});
+
+  /// `close` is `{mode: 'count'|'skip', counts, below_zero, task_id}`.
+  Future<FinancialCommandResult> closeDayV4({
+    required String callerUserId,
+    required String idempotencyKey,
+    required FinancialDayState expected,
+    required Map<String, Object?> close,
+  });
+}
+
+sealed class MemberCountResult {
+  const MemberCountResult();
+}
+
+/// The server took it. [closed] is whether the employee's count closed the
+/// day; for a give or an untick it is false.
+final class MemberCountAccepted extends MemberCountResult {
+  const MemberCountAccepted(this.taskId, {this.closed = false});
+  final String taskId;
+  final bool closed;
+}
+
+final class MemberCountRejected extends MemberCountResult {
+  const MemberCountRejected(this.code);
+  final String code;
+}
+
+final class MemberCountUnknown extends MemberCountResult {
+  const MemberCountUnknown();
+}
+
+class MemberCountReadException implements Exception {
+  const MemberCountReadException([this.code = 'unavailable']);
+  final String code;
+}
+
+/// The count given to an employee (owner note A7 of 2026-12-07).
+abstract interface class MemberCountGateway {
+  /// For the owner, or a partner holding «تقفيل اليومية».
+  Future<MemberCountBoard> memberCounts({required String callerUserId});
+
+  /// `assign` names [memberId]; `revoke` names [taskId].
+  Future<MemberCountResult> changeMemberCount({
+    required String callerUserId,
+    required String idempotencyKey,
+    required String action,
+    String? memberId,
+    String? taskId,
+  });
+
+  /// For the employee: his form, or null when he has none.
+  Future<MemberCountForm?> myMemberCount({required String callerUserId});
+
+  /// `counts` is `{stock, scrap}`: he does not count cash.
+  Future<MemberCountResult> submitMemberCount({
+    required String callerUserId,
+    required String idempotencyKey,
+    required String taskId,
+    required Map<String, Object?> counts,
   });
 }
 

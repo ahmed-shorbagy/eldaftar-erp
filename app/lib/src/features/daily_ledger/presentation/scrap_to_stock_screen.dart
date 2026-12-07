@@ -14,12 +14,14 @@ import '../application/opening_gateway.dart';
 import '../application/pending_financial_command.dart';
 import '../data/pending_financial_command.dart';
 import '../domain/jewelry_items.dart';
+import '../domain/nominal_weight_suggestions.dart';
 import '../domain/opening_catalog.dart';
 import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 import 'jewelry_icons.dart';
 import 'ledger_form_fields.dart';
 import 'trade_item_picker.dart';
+import 'trade_nominal_picker.dart';
 
 class ScrapToStockScreen extends StatefulWidget {
   const ScrapToStockScreen({
@@ -30,6 +32,7 @@ class ScrapToStockScreen extends StatefulWidget {
     required this.shopId,
     required this.scrap,
     this.catalog,
+    this.dayGateway,
   });
 
   final ScrapToStockGateway gateway;
@@ -38,6 +41,10 @@ class ScrapToStockScreen extends StatefulWidget {
   final String shopId;
   final List<LedgerScrapLine> scrap;
   final InventoryGateway? catalog;
+
+  /// Reads the open day a move into bar or coin items names (ADR 0058
+  /// decision 17), so the server refuses it when the day has moved on.
+  final FinancialGateway? dayGateway;
 
   @override
   State<ScrapToStockScreen> createState() => _ScrapToStockScreenState();
@@ -50,6 +57,17 @@ class _ScrapItem {
   final String category;
   final Widget? icon;
   final bool other;
+}
+
+/// One of the shop's own bar or coin items with its count: the weight is the
+/// count times the item's weight and is never typed (owner note A1).
+class _NominalLine {
+  const _NominalLine(this.itemId, this.label, this.count, this.milligrams);
+
+  final String itemId;
+  final String label;
+  final PieceCount count;
+  final Milligrams milligrams;
 }
 
 class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
@@ -69,6 +87,12 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
   int _productGeneration = 0;
   Milligrams? _reviewWeight;
   PieceCount? _reviewCount;
+  // Owner note A1 of 2026-12-07: «سبائك» and «جنيهات» are his own items.
+  List<_NominalLine> _lines = const [];
+  List<CatalogDenomination> _denoms = const [];
+  List<CatalogCoin> _coins = const [];
+  String? _dayId;
+  int? _dayVersion;
   String? _key;
   String? _message;
   bool _busy = false;
@@ -271,17 +295,147 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
       unawaited(_pickOther());
       return;
     }
+    if (_isNominal(item.category)) {
+      unawaited(_pickNominal(item));
+      return;
+    }
     setState(() {
       _itemName = item.label;
       _itemCategory = item.category;
+      _lines = const [];
       _message = null;
     });
+  }
+
+  static bool _isNominal(String? category) =>
+      category == 'bullion' || category == 'coin';
+
+  bool get _nominal => _isNominal(_itemCategory);
+
+  /// Opens the shop's own bar or coin items, the same picker the sale uses.
+  /// Without his items it says so and opens nothing: never the ready list.
+  Future<void> _pickNominal(_ScrapItem item) async {
+    if (widget.catalog == null) {
+      setState(() => _message = 'تعذر قراءة أصناف المتجر. حاول مرة أخرى.');
+      return;
+    }
+    setState(() => _message = null);
+    final selected = await showTradeNominalPicker(
+      context,
+      category: item.category,
+      load: () => _readNominals(item.category),
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+    final lines = <_NominalLine>[];
+    for (final choice in selected) {
+      final id = _itemId(item.category, choice.suggestion.label);
+      if (id == null) {
+        setState(() => _message = 'تعذر قراءة أصناف المتجر. حاول مرة أخرى.');
+        return;
+      }
+      lines.add(
+        _NominalLine(
+          id,
+          choice.suggestion.label,
+          choice.count,
+          choice.milligrams,
+        ),
+      );
+    }
+    setState(() {
+      _itemName = item.label;
+      _itemCategory = item.category;
+      _lines = lines;
+      _message = null;
+    });
+  }
+
+  Future<List<NominalWeightSuggestion>> _readNominals(String category) async {
+    final gateway = widget.catalog!;
+    final choices = <CatalogNominalChoice>[];
+    if (category == 'bullion') {
+      final items = <CatalogDenomination>[];
+      String? cursor;
+      do {
+        final page = await gateway.denominations(
+          callerUserId: widget.userId,
+          cursor: cursor,
+        );
+        if (!page.available) throw const InventoryReadException();
+        items.addAll(page.items!);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      _denoms = items;
+      for (final item in items) {
+        choices.add(
+          CatalogNominalChoice(
+            label: item.label,
+            grams: _exactGrams(item.nominalMilligrams),
+            active: item.active,
+          ),
+        );
+      }
+    } else {
+      final items = <CatalogCoin>[];
+      String? cursor;
+      do {
+        final page = await gateway.coins(
+          callerUserId: widget.userId,
+          cursor: cursor,
+        );
+        if (!page.available) throw const InventoryReadException();
+        items.addAll(page.items!);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      _coins = items;
+      for (final item in items) {
+        choices.add(
+          CatalogNominalChoice(
+            label: item.label,
+            grams: item.nominalMilligrams == null
+                ? null
+                : _exactGrams(item.nominalMilligrams!),
+            active: item.active,
+          ),
+        );
+      }
+    }
+    return nominalSuggestionsFor(
+      category: category,
+      catalog: choices,
+      shopItemsOnly: true,
+    );
+  }
+
+  static String? _exactGrams(BigInt milligrams) {
+    final parsed = Milligrams.parseWire(milligrams.toString());
+    return parsed is Accepted<Milligrams> ? parsed.value.exactGramsText : null;
+  }
+
+  /// The picker names an item by its label; the first active item with that
+  /// label is the one it showed.
+  String? _itemId(String category, String label) {
+    final wanted = label.trim();
+    if (category == 'bullion') {
+      for (final item in _denoms) {
+        if (item.active && item.label.trim() == wanted) return item.id;
+      }
+    } else {
+      for (final item in _coins) {
+        if (item.active && item.label.trim() == wanted) return item.id;
+      }
+    }
+    return null;
   }
 
   void _startReview() {
     final name = _itemName?.trim() ?? '';
     if (name.isEmpty || _itemCategory == null) {
       setState(() => _message = 'اختر الصنف.');
+      return;
+    }
+    if (_nominal) {
+      unawaited(_startNominalReview());
       return;
     }
     final available = _availableWeight(_karat);
@@ -305,7 +459,73 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
     });
   }
 
-  Map<String, Object?> _payload() => {
+  Future<void> _startNominalReview() async {
+    if (_lines.isEmpty) {
+      setState(() => _message = 'اختر الأصناف وعدد كل صنف.');
+      return;
+    }
+    var total = BigInt.zero;
+    var pieces = BigInt.zero;
+    for (final line in _lines) {
+      total += line.milligrams.value;
+      pieces += line.count.value;
+    }
+    final weight = Milligrams.parseWire(total.toString());
+    final count = PieceCount.parseWire(pieces.toString());
+    final day = widget.dayGateway;
+    if (weight is! Accepted<Milligrams> ||
+        count is! Accepted<PieceCount> ||
+        day == null) {
+      setState(() => _message = 'تعذر تجهيز التحويل. حاول مرة أخرى.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final state = await day.dayState(callerUserId: widget.userId);
+      if (!mounted) return;
+      if (!state.isOpen || state.dayId == null || state.dayVersion == null) {
+        setState(() => _message = 'اليوم غير مفتوح. حدّث الدفتر أولاً.');
+        return;
+      }
+      setState(() {
+        _dayId = state.dayId;
+        _dayVersion = state.dayVersion;
+        _reviewWeight = weight.value;
+        _reviewCount = count.value;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message = 'تعذر قراءة حالة اليوم. حاول مرة أخرى.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Map<String, Object?> _payload() => _nominal
+      ? {
+          'version': 2,
+          'kind': 'scrap_to_stock',
+          'category': _itemCategory,
+          'karat': _karat,
+          'lines': [
+            for (final line in _lines)
+              {
+                'item_id': line.itemId,
+                'count': line.count.wire,
+                'milligrams': line.milligrams.wire,
+              },
+          ],
+          'note': '',
+          'expected_day_id': _dayId,
+          'expected_day_version': '$_dayVersion',
+        }
+      : _v1Payload();
+
+  Map<String, Object?> _v1Payload() => {
     'version': 1,
     'kind': 'scrap_to_stock',
     'category': _itemCategory,
@@ -346,11 +566,27 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
       } else if (result is FinancialRejected) {
         await _pending.clear(widget.userId, widget.shopId, key);
         if (!mounted) return;
+        final changed =
+            result.code == 'item_changed' || result.code == 'item_unavailable';
         setState(() {
           _key = null;
-          _message =
-              result.code == 'negative_owned_balance' ||
-                  result.code == 'insufficient_stock'
+          if (changed) {
+            // His items changed since the picker read them: choose again.
+            _lines = const [];
+            _itemName = null;
+            _itemCategory = null;
+            _reviewWeight = null;
+            _reviewCount = null;
+          } else if (result.code == 'stale_day') {
+            _reviewWeight = null;
+            _reviewCount = null;
+          }
+          _message = changed
+              ? 'تغيرت أصناف المتجر. اختر الأصناف من جديد.'
+              : result.code == 'stale_day'
+              ? 'تغير اليوم منذ المراجعة. راجع التحويل مرة أخرى.'
+              : result.code == 'negative_owned_balance' ||
+                    result.code == 'insufficient_stock'
               ? 'تغير رصيد الكسر. حدّث الدفتر وراجع الوزن.'
               : 'تعذر حفظ التحويل. راجع البيانات.';
         });
@@ -364,7 +600,7 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
           if (!saved) _key = null;
           _message = saved
               ? 'حالة التحويل غير معروفة. تحقق قبل المتابعة.'
-              : 'تعذر حفظ الطلب. راجع أي عملية معلقة.';
+              : 'تعذر حفظ التحويل. راجع أي عملية معلقة.';
         });
       }
     } finally {
@@ -409,6 +645,48 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
     }
   }
 
+  /// The chosen items with their counts and weights, the scrap this takes,
+  /// and what is left of it; the weight is never typed (owner note A1).
+  List<Widget> _nominalLines(ThemeData theme) {
+    var total = BigInt.zero;
+    for (final line in _lines) {
+      total += line.milligrams.value;
+    }
+    final category = _itemCategory!;
+    return [
+      for (final (index, line) in _lines.indexed)
+        ListTile(
+          key: Key('scrap-stock-line-$index'),
+          contentPadding: EdgeInsets.zero,
+          title: Text('${line.label} × ${line.count.wire}'),
+          trailing: Text(displayGoldEffect(line.milligrams.value)),
+        ),
+      const Divider(),
+      Text(
+        'ينقص الكسر: ${displayGoldEffect(total)} · عيار $_karat',
+        style: theme.textTheme.titleSmall,
+      ),
+      Text(
+        'يتبقى من الكسر بعد التحويل: ${displayGoldEffect(_availableWeight(_karat) - total)}',
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          key: const Key('scrap-stock-change-lines'),
+          onPressed: _busy
+              ? null
+              : () => _choose(
+                  _choices.firstWhere(
+                    (item) => !item.other && item.category == category,
+                  ),
+                ),
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('تغيير الأصناف أو العدد'),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -437,13 +715,20 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
                         AppOutcome(
                           title: 'تمت إضافة الكسر إلى المخزون',
                           titleKey: const Key('scrap-stock-success'),
-                          subtitle: 'أكد الخادم التحويل. النقدية لا تتغير.',
+                          subtitle: 'تم حفظ التحويل. النقدية لا تتغير.',
                           figures: [
                             OutcomeFigure('ينقص الكسر · عيار $_karat', grams),
-                            OutcomeFigure(
-                              'يزيد مخزون $_itemName · عيار $_karat',
-                              '$grams · ${_reviewCount!.wire} قطعة',
-                            ),
+                            if (_nominal)
+                              for (final line in _lines)
+                                OutcomeFigure(
+                                  'يزيد مخزون ${line.label} × ${line.count.wire}',
+                                  displayGoldEffect(line.milligrams.value),
+                                )
+                            else
+                              OutcomeFigure(
+                                'يزيد مخزون $_itemName · عيار $_karat',
+                                '$grams · ${_reviewCount!.wire} قطعة',
+                              ),
                           ],
                         ),
                       ]
@@ -490,6 +775,7 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
                                 _karat = value;
                                 _itemName = null;
                                 _itemCategory = null;
+                                _lines = const [];
                               });
                               _publishOthers();
                             },
@@ -532,24 +818,27 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
                               child: Text('الصنف المختار: $_itemName'),
                             ),
                           const SizedBox(height: AppTokens.spaceSm + 4),
-                          LedgerFieldPair(
-                            first: ledgerGramsField(
-                              key: const Key('scrap-stock-grams'),
-                              context: context,
-                              controller: _grams,
-                              label: 'الوزن بالجرام',
-                              textInputAction: TextInputAction.next,
+                          if (_nominal)
+                            ..._nominalLines(theme)
+                          else
+                            LedgerFieldPair(
+                              first: ledgerGramsField(
+                                key: const Key('scrap-stock-grams'),
+                                context: context,
+                                controller: _grams,
+                                label: 'الوزن بالجرام',
+                                textInputAction: TextInputAction.next,
+                              ),
+                              second: ledgerCountField(
+                                key: const Key('scrap-stock-count'),
+                                context: context,
+                                controller: _count,
+                                label: 'عدد القطع',
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) =>
+                                    FocusScope.of(context).unfocus(),
+                              ),
                             ),
-                            second: ledgerCountField(
-                              key: const Key('scrap-stock-count'),
-                              context: context,
-                              controller: _count,
-                              label: 'عدد القطع',
-                              textInputAction: TextInputAction.done,
-                              onSubmitted: (_) =>
-                                  FocusScope.of(context).unfocus(),
-                            ),
-                          ),
                         ] else ...[
                           Card(
                             color: theme.colorScheme.primaryContainer,
@@ -559,9 +848,18 @@ class _ScrapToStockScreenState extends State<ScrapToStockScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Text('ينقص الكسر: $grams · عيار $_karat'),
-                                  Text(
-                                    'يزيد مخزون $_itemName عيار $_karat: $grams · ${_reviewCount!.wire} قطعة',
-                                  ),
+                                  if (_nominal) ...[
+                                    Text(
+                                      'يتبقى من الكسر: ${displayGoldEffect(_availableWeight(_karat) - _reviewWeight!.value)}',
+                                    ),
+                                    for (final line in _lines)
+                                      Text(
+                                        'يزيد مخزون ${line.label} × ${line.count.wire}: ${displayGoldEffect(line.milligrams.value)} · عيار $_karat',
+                                      ),
+                                  ] else
+                                    Text(
+                                      'يزيد مخزون $_itemName عيار $_karat: $grams · ${_reviewCount!.wire} قطعة',
+                                    ),
                                   const Text('النقدية لا تتغير.'),
                                 ],
                               ),

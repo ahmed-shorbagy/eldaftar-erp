@@ -5,15 +5,18 @@ import '../../daily_ledger/domain/opening_issue.dart';
 import '../../daily_ledger/domain/postgres_integer.dart';
 import '../../daily_ledger/domain/quantities.dart';
 
+/// The owner's wording (note B8 of 2026-12-07). With no customer name the
+/// default opens «أهلاً بحضرتك،» instead; a saved message is never changed.
 const defaultInvoiceMessage =
-    'أهلاً بحضرتك، يسعدنا تعاملكم مع {shop_name}.\n'
-    'فاتورتكم رقم {sequence} جاهزة بإجمالي {total}.\n'
-    'شكراً لتعاملكم.';
-const messageRendererVersion = 2;
+    'أهلاً {customer_name}، يسعدنا التعامل مع {shop_name}، '
+    'وشكراً لتعاملكم معنا.';
+const defaultInvoiceMessageWithoutName =
+    'أهلاً بحضرتك، يسعدنا التعامل مع {shop_name}، وشكراً لتعاملكم معنا.';
+const messageRendererVersion = 3;
 const messageTokens = <String, String>{
   'sequence': 'رقم العملية',
   'kind': 'نوع العملية',
-  'shop_name': 'اسم المتجر',
+  'shop_name': 'اسم المحل',
   'operation_time': 'وقت العملية',
   'total': 'الإجمالي',
   'customer_name': 'اسم العميل',
@@ -26,6 +29,28 @@ const messageTokens = <String, String>{
   'paid': 'المدفوع',
   'obligation': 'المستحق عند تأكيد الشراء',
 };
+
+/// The two fields the owner named (note B8 of 2026-12-07), offered first.
+const primaryMessageTokens = ['customer_name', 'shop_name'];
+
+/// The editor shows a field by its Arabic name, «{اسم العميل}»; the stored
+/// text keeps `{customer_name}`, so saved messages and the server check are
+/// unchanged. Doubled braces stay literal braces.
+String messageTextForEditor(String stored) =>
+    stored.replaceAllMapped(RegExp(r'\{\{|\}\}|\{([A-Za-z0-9_]+)\}'), (match) {
+      final name = messageTokens[match[1]];
+      return name == null ? match[0]! : '{$name}';
+    });
+
+String messageTextFromEditor(String shown) {
+  final keys = {
+    for (final entry in messageTokens.entries) entry.value: entry.key,
+  };
+  return shown.replaceAllMapped(RegExp(r'\{\{|\}\}|\{([^{}]+)\}'), (match) {
+    final key = keys[match[1]?.trim()];
+    return key == null ? match[0]! : '{$key}';
+  });
+}
 
 /// Domain failure messages never contain snapshot data or customer text.
 final class MessageValidation implements Exception {
@@ -42,10 +67,10 @@ void validateMessageUnicode(String text) {
     final c = units[i];
     if (c >= 0xd800 && c <= 0xdbff) {
       if (++i >= units.length || units[i] < 0xdc00 || units[i] > 0xdfff) {
-        throw const MessageValidation('يحتوي النص على محرف غير صالح.');
+        throw const MessageValidation('يحتوي النص على حرف غير مقبول.');
       }
     } else if (c >= 0xdc00 && c <= 0xdfff) {
-      throw const MessageValidation('يحتوي النص على محرف غير صالح.');
+      throw const MessageValidation('يحتوي النص على حرف غير مقبول.');
     }
   }
   for (final c in text.runes) {
@@ -81,7 +106,7 @@ void validateMessageUnicode(String text) {
         (c >= 119155 && c <= 119162) ||
         (c >= 917536 && c <= 917631)) {
       throw const MessageValidation(
-        'احذف محارف التحكم من النص؛ يُسمح بسطر جديد فقط.',
+        'احذف الرموز غير المرئية من النص؛ يُسمح بسطر جديد فقط.',
       );
     }
   }
@@ -97,12 +122,14 @@ final class MessageTemplate {
     // Reject remaining CR; trim Unicode whitespace before scalar validation.
     final normalized = (input ?? '').replaceAll('\r\n', '\n');
     if (normalized.contains('\r')) {
-      throw const MessageValidation('احذف محرف الرجوع؛ استخدم سطراً جديداً.');
+      throw const MessageValidation(
+        'احذف رمز الرجوع غير المرئي؛ استخدم سطراً جديداً.',
+      );
     }
     final trimmed = normalized.trim();
     validateMessageUnicode(trimmed);
     if (trimmed.runes.length > 400 || '\n'.allMatches(trimmed).length > 8) {
-      throw const MessageValidation('الحد الأقصى للنص ٤٠٠ محرف و٨ فواصل أسطر.');
+      throw const MessageValidation('الحد الأقصى للنص ٤٠٠ حرف و٨ فواصل أسطر.');
     }
     final custom = trimmed.isEmpty ? null : trimmed;
     final text = custom ?? defaultInvoiceMessage;
@@ -146,15 +173,18 @@ final class MessageTemplate {
 
   String render(Map<String, Object?> source) {
     final values = messageValues(source);
+    final parts = custom == null && values['customer_name']!.isEmpty
+        ? MessageTemplate.parse(defaultInvoiceMessageWithoutName)._parts
+        : _parts;
     final out = StringBuffer();
-    for (final part in _parts) {
+    for (final part in parts) {
       out.write(part.token ? values[part.text]! : part.text);
     }
     final body = out.toString();
     validateMessageUnicode(body);
     if (body.runes.length > 500) {
       throw const MessageValidation(
-        'الرسالة الناتجة تتجاوز ٥٠٠ محرف. اختصر النص ثم راجعه.',
+        'الرسالة الناتجة تتجاوز ٥٠٠ حرف. اختصر النص ثم راجعه.',
       );
     }
     return body;
@@ -192,7 +222,7 @@ Map<String, String> messageValues(Map<String, Object?> source) {
   final payload = Map<String, Object?>.from(raw);
   if ((payload['version'] != 1 && payload['version'] != 2) ||
       payload['kind'] != kind) {
-    throw const MessageValidation('إصدار العملية غير مدعوم.');
+    throw const MessageValidation('تعذر تجهيز الرسالة لهذه العملية.');
   }
   final items = payload['items'];
   final tenders = payload['tenders'];
@@ -307,12 +337,12 @@ Uri messageWhatsappUri(String body, Object? snapshotPhone) {
   }
   validateMessageUnicode(body);
   if (body.runes.length > 500) {
-    throw const MessageValidation('الرسالة الناتجة تتجاوز ٥٠٠ محرف.');
+    throw const MessageValidation('الرسالة الناتجة تتجاوز ٥٠٠ حرف.');
   }
   final uri = Uri.https('wa.me', '/$phone', {'text': body});
   if (uri.toString().length > 1800) {
     throw const MessageValidation(
-      'الرابط المشفّر يتجاوز ١٨٠٠ محرف. اختصر النص ثم راجعه.',
+      'رابط الرسالة طويل جدًا. اختصر النص ثم راجعه.',
     );
   }
   return uri;

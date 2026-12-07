@@ -165,7 +165,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
           _command = pending;
           _phase = _AppearancePhase.unknown;
           _message =
-              'طلب مظهر فاتورة بانتظار التأكيد. أعد التحقق دون تغيير البيانات.';
+              'مظهر الفاتورة بانتظار تأكيد الحفظ. أعد التحقق دون تغيير البيانات.';
         });
         return;
       }
@@ -195,21 +195,23 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
       } else if (snapshot.value.revision != _savedRevision) {
         _savedRevision = snapshot.value.revision;
         _phase = _AppearancePhase.stale;
-        _message = 'تغيّرت المراجعة المحفوظة. راجع الحقول ثم احفظ من جديد.';
+        _message =
+            'تغيّر المظهر المحفوظ منذ فتحت الصفحة. راجع الحقول ثم احفظ من جديد.';
         setState(() {});
         return;
       }
       var phase = widget.canWrite()
           ? _AppearancePhase.draft
           : _AppearancePhase.expired;
-      var message = snapshot.value.revision == 0
+      // A saved appearance is said once, by the line under the status.
+      String? message = snapshot.value.revision == 0
           ? 'لم يُحفظ مظهر بعد'
-          : 'المراجعة المحفوظة: ${snapshot.value.revision}';
+          : null;
       if (upload?.phase == LogoUploadPhase.uploadPending ||
           upload?.phase == LogoUploadPhase.confirmPending) {
         phase = _AppearancePhase.uploadPending;
         message = upload!.phase == LogoUploadPhase.confirmPending
-            ? 'رُفع الملف ولم يؤكد الخادم الشعار بعد.'
+            ? 'رُفع الشعار ولم يتأكد حفظه بعد.'
             : 'رفع الشعار لم يكتمل. لم يُحفظ.';
       } else if (upload?.fromRegistration == true &&
           upload?.phase == LogoUploadPhase.confirmed &&
@@ -226,7 +228,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
       }
       if (!widget.canWrite()) {
         phase = _AppearancePhase.expired;
-        message = 'انتهى الاشتراك. يمكن قراءة المظهر دون حفظ جديد.';
+        message = 'انتهى الاشتراك. يمكن عرض المظهر دون حفظ جديد.';
       }
       setState(() {
         _phase = phase;
@@ -308,14 +310,15 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
         _savedRevision = review.currentRevision;
         setState(() {
           _phase = _AppearancePhase.stale;
-          _message = 'تغيّرت المراجعة المحفوظة. راجع الحقول ثم احفظ من جديد.';
+          _message =
+              'تغيّر المظهر المحفوظ منذ فتحت الصفحة. راجع الحقول ثم احفظ من جديد.';
         });
         return;
       }
       if (review.status == 'expired' || !review.canWrite) {
         setState(() {
           _phase = _AppearancePhase.expired;
-          _message = 'انتهى الاشتراك. يمكن قراءة المظهر دون حفظ جديد.';
+          _message = 'انتهى الاشتراك. يمكن عرض المظهر دون حفظ جديد.';
         });
         return;
       }
@@ -334,7 +337,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
       if (!_alive || generation != _generation) return;
       setState(() {
         _phase = _AppearancePhase.failure;
-        _message = 'تعذر مراجعة المظهر. المسودة ما زالت هنا.';
+        _message = 'تعذر مراجعة المظهر. تعديلاتك ما زالت هنا.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -411,7 +414,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
       setState(() {
         _busy = false;
         _phase = _AppearancePhase.unknown;
-        _message = 'تعذر تأكيد الحفظ. أعد التحقق من الطلب نفسه.';
+        _message = 'تعذر تأكيد الحفظ. أعد التحقق.';
       });
       return;
     }
@@ -420,7 +423,8 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
         _busy = false;
         _command = null;
         _phase = _AppearancePhase.stale;
-        _message = 'تغيّرت المراجعة المحفوظة. راجع الحقول ثم احفظ من جديد.';
+        _message =
+            'تغيّر المظهر المحفوظ منذ فتحت الصفحة. راجع الحقول ثم احفظ من جديد.';
       });
       return;
     }
@@ -436,7 +440,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
       setState(() {
         _busy = false;
         _phase = _AppearancePhase.accessLoss;
-        _message = 'تغيّر الحساب أو انقطع الوصول. أُلغي عرض هذه المسودة.';
+        _message = 'تغيّر الحساب أو انقطع الوصول. أُلغي عرض هذه التعديلات.';
       });
       return;
     }
@@ -468,7 +472,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
     if (bytes == null) {
       setState(
         () => _message =
-            'مسودة الشعار غير متاحة على هذا الجهاز. اختر الصورة من جديد.',
+            'صورة الشعار غير متاحة على هذا الجهاز. اختر الصورة من جديد.',
       );
       return;
     }
@@ -529,7 +533,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
             ? _AppearancePhase.uploadPending
             : _AppearancePhase.uploadFailure;
         _message = error.code == null
-            ? 'رُفع الملف ولم يؤكد الخادم الشعار بعد.'
+            ? 'رُفع الشعار ولم يتأكد حفظه بعد.'
             : 'تعذر حفظ الشعار.';
       });
     } catch (_) {
@@ -537,7 +541,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
         setState(() {
           _phase = _AppearancePhase.uploadPending;
           _message =
-              'لم نتأكد من رفع الشعار. أعد المحاولة من المسودة المحفوظة.';
+              'لم نتأكد من رفع الشعار. أعد المحاولة؛ الصورة محفوظة على هذا الجهاز.';
         });
       }
     } finally {
@@ -726,9 +730,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
                 ),
                 Text(
                   key: const Key('appearance-revision'),
-                  _savedRevision == 0
-                      ? 'لم يُحفظ مظهر بعد'
-                      : 'المراجعة المحفوظة: $_savedRevision',
+                  _savedRevision == 0 ? 'لم يُحفظ مظهر بعد' : 'يوجد مظهر محفوظ',
                 ),
                 if (_phase == _AppearancePhase.loading)
                   const LinearProgressIndicator(key: Key('appearance-loading')),
@@ -916,7 +918,7 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
                         _message =
                             'ستُراجع الحقول على المراجعة $_savedRevision.';
                       }),
-                      child: const Text('مراجعة على المراجعة الحالية'),
+                      child: const Text('مراجعة مع المظهر الحالي'),
                     ),
                 ],
               ],
@@ -939,16 +941,16 @@ class _InvoiceAppearanceScreenState extends State<InvoiceAppearanceScreen> {
 
 String _phaseLabel(_AppearancePhase phase) => switch (phase) {
   _AppearancePhase.loading => 'جارٍ التحميل',
-  _AppearancePhase.draft => 'مسودة',
+  _AppearancePhase.draft => 'يمكنك التعديل',
   _AppearancePhase.review => 'مراجعة',
   _AppearancePhase.submitting => 'جارٍ الحفظ',
-  _AppearancePhase.unknown => 'النتيجة غير معروفة',
+  _AppearancePhase.unknown => 'لم نتأكد من الحفظ',
   _AppearancePhase.confirmed => 'تم الحفظ',
   _AppearancePhase.failure => 'تعذر الحفظ',
-  _AppearancePhase.stale => 'مراجعة قديمة',
+  _AppearancePhase.stale => 'تغيّر المظهر المحفوظ',
   _AppearancePhase.uploadPending => 'رفع الشعار لم يكتمل',
   _AppearancePhase.uploadFailure => 'تعذر حفظ الشعار',
-  _AppearancePhase.expired => 'قراءة فقط',
+  _AppearancePhase.expired => 'للعرض فقط',
   _AppearancePhase.accessLoss => 'انقطع الوصول',
 };
 
@@ -965,11 +967,11 @@ String _accentLabel(InvoiceAccent accent) => switch (accent) {
 };
 
 String _failureText(String? code) => switch (code) {
-  'other_pending' => 'يوجد طلب آخر بانتظار التأكيد. أكمله قبل حفظ المظهر.',
+  'other_pending' => 'توجد عملية أخرى بانتظار التأكيد. أكملها قبل حفظ المظهر.',
   'payload_mismatch' =>
-    'الطلب المحفوظ لا يطابق هذه البيانات. لا تُرسل نسخة أخرى.',
+    'البيانات تختلف عن المحاولة المحفوظة. لا ترسلها مرة أخرى.',
   'invalid_input' => 'راجع الشعار أو العنوان أو القالب قبل الحفظ.',
-  'asset_missing' => 'الشعار غير مؤكد على الخادم.',
+  'asset_missing' => 'لم يتأكد حفظ الشعار بعد.',
   'shop_not_active' => 'انتهى الاشتراك. لم يُحفظ تغيير جديد.',
-  _ => 'تعذر إكمال الطلب. أعد المحاولة.',
+  _ => 'تعذر إكمال الحفظ. أعد المحاولة.',
 };

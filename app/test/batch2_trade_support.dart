@@ -352,6 +352,7 @@ Future<void> pumpTradeScreen(
   Map<String, Object?>? exchangeReturnPayload,
   bool sheet = false,
   ThemeData? theme,
+  bool Function()? canRead,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -384,6 +385,7 @@ Future<void> pumpTradeScreen(
           catalog: catalog,
           inventoryPage: inventoryPage,
           exchangeReturnPayload: exchangeReturnPayload,
+          canRead: canRead,
         ),
       ),
     ),
@@ -522,16 +524,23 @@ Future<void> reviewTrade(WidgetTester tester) async {
 
 /// Confirms the C-D8 purchase sheet so the coin/bullion line stays stock.
 Future<void> keepPurchaseAsStock(WidgetTester tester) async {
-  final yes = find.byKey(const Key('purchase-stock-yes'));
-  if (yes.evaluate().isEmpty) return;
-  await tester.tap(yes);
+  final confirm = find.byKey(const Key('purchase-stock-confirm'));
+  if (confirm.evaluate().isEmpty) return;
+  await tester.tap(confirm);
   await tester.pumpAndSettle();
 }
 
-/// Turns a bought coin or bar into scrap. The karat is forced (21 for a
-/// coin, 24 for a bar), so no karat sheet follows.
+/// Turns every bought coin or bar of the sheet into scrap. The karat is
+/// forced (21 for a coin, 24 for a bar), so no karat sheet follows.
 Future<void> bookPurchaseAsScrap(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('purchase-stock-no')));
+  final ticks = find.byWidgetPredicate(
+    (widget) => widget is CheckboxListTile && widget.value == true,
+  );
+  while (ticks.evaluate().isNotEmpty) {
+    await tester.tap(ticks.first);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(const Key('purchase-stock-confirm')));
   await tester.pumpAndSettle();
 }
 

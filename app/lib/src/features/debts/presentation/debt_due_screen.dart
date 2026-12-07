@@ -36,8 +36,8 @@ String dueFailure(String code) => switch (code) {
     'تغيرت قائمة المواعيد أو تاريخ المحل. ابدأ القائمة من جديد.',
   'due_not_active' => 'لا يمكن تغيير موعد سجل مغلق أو مؤرشف.',
   'invalid_date' => 'أدخل تاريخًا صحيحًا.',
-  'discarded' => 'تغيرت الجلسة. أعد تحميل البيانات.',
-  'storage' => 'تعذر تحديث الطلب المحفوظ على الجهاز. يبقى الطلب للمراجعة.',
+  'discarded' => 'تغيّر تسجيل الدخول. أعد تحميل البيانات.',
+  'storage' => 'تعذر تحديث ما حُفظ على هذا الجهاز. يبقى محفوظًا للمراجعة.',
   'read' => 'تعذر الاتصال. البيانات السابقة غير محدثة. أعد المحاولة.',
   _ => debtFailureText(code),
 };
@@ -526,7 +526,7 @@ class _DebtDueScreenState extends State<DebtDueScreen>
       _error = outcome.error == null ? null : dueFailure(outcome.error!);
       if (outcome.receipt != null) {
         _success =
-            'تم حفظ الموعد بعد تأكيد الخادم.${outcome.receipt!.replayed ? ' أُعيدت نتيجة الطلب السابق.' : ''}';
+            'تم حفظ الموعد.${outcome.receipt!.replayed ? ' كان محفوظًا من قبل ولم يتكرر.' : ''}';
       }
       _fresh = false;
     });
@@ -577,7 +577,7 @@ class _DebtDueScreenState extends State<DebtDueScreen>
             children: [
               if (!widget.canWrite())
                 const Text(
-                  'الحساب للقراءة فقط. يمكن قراءة المواعيد ومراجعة الطلب المؤكد.',
+                  'الحساب للعرض فقط. يمكن عرض المواعيد ومراجعة ما تم حفظه.',
                 ),
               if (_loading || _busy)
                 const LinearProgressIndicator(key: Key('due-preparing')),
@@ -609,16 +609,16 @@ class _DebtDueScreenState extends State<DebtDueScreen>
                 ),
               if (_foreign != null)
                 const Text(
-                  'يوجد طلب آخر محفوظ. عد إلى الدفتر لمتابعته.',
+                  'توجد عملية أخرى لم يتأكد حفظها. عد إلى الدفتر لإكمالها.',
                   key: Key('due-foreign'),
                 ),
               if (_pending != null) ...[
                 const Text(
-                  'طلب موعد بانتظار تأكيد الخادم. يحتفظ بالمفتاح والموعد الأصليين.',
+                  'الموعد بانتظار تأكيد الحفظ، وهو محفوظ على هذا الجهاز كما كتبته.',
                   key: Key('due-pending'),
                 ),
                 _button(
-                  'متابعة الطلب الأصلي',
+                  'إكمال الحفظ',
                   () => _confirm(retry: true),
                   'due-retry',
                 ),
@@ -676,7 +676,7 @@ class _DebtDueScreenState extends State<DebtDueScreen>
     ),
     if (_page != null)
       Text(
-        'تاريخ المحل: ${dueDateText(_page!.localDate)}\nوقت القراءة: ${shopDateTime(_page!.snapshotAtShop)}',
+        'تاريخ المحل: ${dueDateText(_page!.localDate)}\nآخر تحديث: ${shopDateTime(_page!.snapshotAtShop)}',
       ),
     if (_staleList) ...[
       const Text(

@@ -28,7 +28,7 @@ test('sign-in failures name their cause', () => {
   expect(signInFailureCopy({ code: 'email_not_confirmed', status: 400 }))
     .toBe('هذا البريد الإلكتروني لم يُفعَّل بعد.')
   expect(signInFailureCopy({ status: 429 })).toContain('محاولات كثيرة')
-  expect(signInFailureCopy(new TypeError('Failed to fetch'))).toContain('تعذر الاتصال بالخادم')
+  expect(signInFailureCopy(new TypeError('Failed to fetch'))).toContain('تعذر الاتصال. تحقق من الإنترنت')
   expect(signInFailureCopy({ code: 'something_else', status: 400 }))
     .toBe('تعذر تسجيل الدخول. تحقق من البيانات وحاول مجددًا.')
 })

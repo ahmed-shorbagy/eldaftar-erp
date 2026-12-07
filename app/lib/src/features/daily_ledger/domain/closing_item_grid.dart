@@ -1,14 +1,24 @@
+import 'closing_book.dart';
 import 'jewelry_items.dart';
 import 'opening_issue.dart';
 import 'quantities.dart';
 
 /// One row of the closing grid: an item name, its category, and its columns.
 final class ClosingGridRow {
-  const ClosingGridRow(this.name, this.category, this.karats);
+  const ClosingGridRow(
+    this.name,
+    this.category,
+    this.karats, {
+    this.weighable = true,
+  });
 
   final String name;
   final String category;
   final List<int> karats;
+
+  /// False for a bar or coin item: it is counted, not weighed (owner note A6
+  /// of 2026-12-07).
+  final bool weighable;
 }
 
 /// Why a closing cell cannot become an observation.
@@ -50,6 +60,35 @@ final class ClosingItemGrid {
 
   static const builtInJewelry = jewelryBuiltIns;
   static const _jewelryOrder = [18, 21, 22, 14];
+
+  /// Owner note A5 of 2026-12-07: «يدوس في يوجد عيار 14 و22 ويظهرله جدول تاني
+  /// لكن ما يزحمش الدنيا». The main table is 18 and 21, always.
+  static const mainKarats = [18, 21];
+
+  /// The second table, shown by «يوجد عيار 14 و22».
+  static const secondKarats = [22, 14];
+
+  /// The count of `close_daily_ledger_day_v4` and of an employee's count:
+  /// [jewelryNames] in [karats], then one row per bar and coin item, counted
+  /// only. No bucket is filled with zeros: an empty cell is no row, and the
+  /// server takes a karat with no row as none counted.
+  factory ClosingItemGrid.forCount({
+    required List<int> karats,
+    required List<String> jewelryNames,
+    List<ClosingPieceRow> pieces = const [],
+  }) {
+    return ClosingItemGrid(
+      jewelryKarats: List.unmodifiable(karats),
+      rows: [
+        for (final name in jewelryNames)
+          ClosingGridRow(name, 'worked_jewelry', karats),
+        for (final piece in pieces)
+          ClosingGridRow(piece.itemName, piece.category, [
+            piece.karat,
+          ], weighable: false),
+      ],
+    );
+  }
 
   final List<int> jewelryKarats;
   final List<ClosingGridRow> rows;
@@ -114,7 +153,7 @@ final class ClosingItemGrid {
         final cell = cells[(row.name, karat)];
         if (cell == null) continue;
         final countText = cell.$1.trim();
-        final gramsText = cell.$2.trim();
+        final gramsText = row.weighable ? cell.$2.trim() : '';
         if (countText.isEmpty) {
           if (gramsText.isNotEmpty) {
             return const ClosingGridRejected(
@@ -140,6 +179,15 @@ final class ClosingItemGrid {
             return const ClosingGridRejected(ClosingGridIssue.invalidWeight);
           }
           milligrams = weight.value.wire;
+          // The server takes a count of zero only with no weight, and a
+          // weight of zero only with no pieces.
+          if ((pieces.wire == '0') != (milligrams == '0')) {
+            return ClosingGridRejected(
+              pieces.wire == '0'
+                  ? ClosingGridIssue.weightWithoutCount
+                  : ClosingGridIssue.invalidWeight,
+            );
+          }
         }
         stock.add({
           'item_name': row.name,

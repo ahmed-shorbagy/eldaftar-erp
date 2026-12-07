@@ -9,6 +9,7 @@ import '../../daily_ledger/presentation/ledger_form_fields.dart';
 import '../../onboarding/presentation/guide_card.dart';
 import '../domain/inventory_models.dart';
 import 'inventory_copy.dart';
+import '../../../theme/count_input.dart';
 
 class InventoryPage extends StatelessWidget {
   const InventoryPage({
@@ -231,6 +232,8 @@ Widget inventoryField({
         ? [CashInputFormatter(signed: resolvedKeyboard.signed == true)]
         : resolvedKeyboard.decimal == true
         ? const [GramInputFormatter()]
+        : numeric
+        ? const [CountInputFormatter()]
         : null,
     textInputAction: action,
     // A number or a short name needs no «0/200» under it; the count only

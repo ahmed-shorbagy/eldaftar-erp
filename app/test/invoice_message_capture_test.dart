@@ -127,7 +127,7 @@ void main() {
             scrollable: find.byType(Scrollable).first,
           );
           await capture('stale');
-          await tapMessage(t, find.text('مراجعة مسودتي مع المراجعة الحالية'));
+          await tapMessage(t, find.text('مراجعة تعديلي مع النص الحالي'));
           await tapMessage(t, find.byKey(const Key('message-review')));
           g.unknown = true;
           final saveHeld = Completer<void>();
@@ -147,7 +147,7 @@ void main() {
           );
           await capture('unknown');
           g.unknown = false;
-          await tapMessage(t, find.text('إعادة إرسال الطلب الأصلي'));
+          await tapMessage(t, find.text('إعادة المحاولة'));
           await t.scrollUntilVisible(
             editor,
             -500,

@@ -105,7 +105,10 @@ void main() {
       await t.enterText(editor, 'الإجمالي: ');
       await tapMessage(t, find.byKey(const Key('message-tokens')));
       await tapMessage(t, find.widgetWithText(OutlinedButton, 'الإجمالي'));
-      expect(t.widget<TextField>(editor).controller!.text, contains('{total}'));
+      expect(
+        t.widget<TextField>(editor).controller!.text,
+        contains('{الإجمالي}'),
+      );
       await tapMessage(t, find.byKey(const Key('message-review')));
       expect(g.sends, 0);
       expect(find.textContaining('لا أثر على النقد'), findsOneWidget);
@@ -113,7 +116,7 @@ void main() {
       expect(g.sends, 1);
       expect(g.revision, 1);
       expect(locker.command, isNull);
-      expect(find.text('أكد الخادم حفظ نص الرسالة.'), findsOneWidget);
+      expect(find.text('تم حفظ نص الرسالة.'), findsOneWidget);
       await tapMessage(t, find.byKey(const Key('message-reset')));
       expect(g.revision, 1);
       await tapMessage(t, find.byKey(const Key('message-review')));
@@ -147,8 +150,8 @@ void main() {
             .text,
         'مسودتي {total}',
       );
-      expect(find.textContaining('تغيّرت المراجعة المحفوظة'), findsOneWidget);
-      await tapMessage(t, find.text('مراجعة مسودتي مع المراجعة الحالية'));
+      expect(find.textContaining('تغيّر النص المحفوظ'), findsOneWidget);
+      await tapMessage(t, find.text('مراجعة تعديلي مع النص الحالي'));
       await tapMessage(t, find.byKey(const Key('message-review')));
       await tapMessage(t, find.byKey(const Key('message-save')));
       expect(g.revision, 2);
@@ -176,7 +179,7 @@ void main() {
       expect(locker.command, isNotNull);
       expect(find.byKey(const Key('message-recover')), findsOneWidget);
       g.unknown = false;
-      await tapMessage(t, find.text('إعادة إرسال الطلب الأصلي'));
+      await tapMessage(t, find.text('إعادة المحاولة'));
       expect(g.sends, 2);
       expect(locker.command, isNull);
       await t.pumpWidget(const SizedBox());
@@ -188,7 +191,10 @@ void main() {
       );
       await t.pumpWidget(customerHost(messageSettings(g, locker)));
       await t.pumpAndSettle();
-      expect(find.textContaining('يوجد طلب آخر محفوظ'), findsOneWidget);
+      expect(
+        find.textContaining('توجد عملية أخرى لم يتأكد حفظها'),
+        findsOneWidget,
+      );
       expect(locker.command!.body, {'exact': 'preserved'});
       await t.pumpWidget(const SizedBox());
       g.writable = false;
@@ -283,8 +289,9 @@ void main() {
             .widget<TextField>(find.byKey(const Key('message-editor')))
             .controller!
             .text,
-        'مسودة {total}',
+        'مسودة {الإجمالي}',
       );
+      expect(g.template, 'مسودة {total}');
       expect(
         t.widget<TextField>(find.byKey(const Key('message-editor'))).enabled,
         isTrue,
@@ -338,6 +345,12 @@ void main() {
             .hasFocus,
         isTrue,
       );
+      // Owner note B8 of 2026-12-07: his two fields come first.
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(editor).controller!.text, '{اسم العميل}');
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
@@ -345,7 +358,10 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
-      expect(t.widget<TextField>(editor).controller!.text, '{sequence}');
+      expect(
+        t.widget<TextField>(editor).controller!.text,
+        '{اسم العميل}{رقم العملية}',
+      );
       await showMessageControl(t, find.byKey(const Key('message-review')));
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pumpAndSettle();

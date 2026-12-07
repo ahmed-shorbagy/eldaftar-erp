@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/count_input.dart';
+
 import '../../customers/domain/shop_phone_country.dart';
 import '../../daily_ledger/application/idempotency_key.dart';
 import '../../daily_ledger/presentation/ledger_form_fields.dart';
@@ -70,7 +72,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
         _error = true;
         _message = switch (error.failure) {
           ShopProfileFailure.unauthorized =>
-            'انتهت الجلسة. سجّل الدخول مجددًا.',
+            'انتهى تسجيل الدخول. سجّل الدخول مجددًا.',
           _ => 'تعذر تحميل بيانات المتجر. حاول مجددًا.',
         };
       });
@@ -120,7 +122,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
           ShopProfileFailure.identifierTaken => 'رقم الهاتف مستخدم لحساب آخر.',
           ShopProfileFailure.invalidInput => 'تحقق من صحة البيانات المدخلة.',
           ShopProfileFailure.unauthorized =>
-            'انتهت الجلسة. سجّل الدخول مجددًا.',
+            'انتهى تسجيل الدخول. سجّل الدخول مجددًا.',
           ShopProfileFailure.rejected => 'الاشتراك لا يسمح بالتعديل الآن.',
           _ => 'تعذر الحفظ. حاول مجددًا.',
         };
@@ -175,6 +177,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                             widget.canWrite() &&
                             !widget.ownerFieldsLocked,
                         keyboardType: TextInputType.phone,
+                        inputFormatters: const [EnglishDigitsInputFormatter()],
                         textDirection: TextDirection.ltr,
                         decoration: ledgerFieldDecoration(
                           context,

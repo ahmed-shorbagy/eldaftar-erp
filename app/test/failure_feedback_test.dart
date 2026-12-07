@@ -132,7 +132,7 @@ void main() {
                   AppOutcome(
                     title: 'تم حفظ البيع',
                     titleKey: Key('outcome-title'),
-                    subtitle: 'أكد الخادم الحفظ وتحدّثت الأرصدة.',
+                    subtitle: 'تم الحفظ وتحدّثت الأرصدة.',
                     figures: [
                       OutcomeFigure('الإجمالي', '1,250,000'),
                       OutcomeFigure(

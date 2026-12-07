@@ -1,6 +1,8 @@
 import 'dart:async';
 import '../../../theme/app_confirm.dart';
 import 'package:flutter/material.dart';
+
+import '../../../theme/count_input.dart';
 import '../../../theme/app_tokens.dart';
 import '../../auth/domain/account_identifiers.dart';
 import '../../auth/domain/registration_country.dart';
@@ -141,7 +143,7 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
 
   Future<bool> _confirm(String text) => showAppConfirm(
     context,
-    title: 'مراجعة الطلب',
+    title: 'مراجعة التغيير',
     message: text,
     confirmLabel: 'تأكيد',
   );
@@ -207,7 +209,7 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
         !AccountPassword.isAcceptable(password ?? '')) {
       setState(
         () => _message =
-            'أعد إدخال كلمة المرور الأصلية المقبولة لإكمال الطلب نفسه.',
+            'أعد إدخال كلمة المرور نفسها التي كتبتها أول مرة لإكمال إنشاء الحساب.',
       );
       return;
     }
@@ -217,18 +219,18 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
       if (!mounted) return;
       setState(
         () => _message = _flow.status == DelegationStatus.confirmed
-            ? 'تم تأكيد الطلب على الخادم.'
+            ? 'تم حفظ التغيير.'
             : _flow.failure == 'payload_mismatch'
             ? _failure(_flow.failure)
             : _flow.pending != null
-            ? 'الطلب بانتظار التأكيد. تحقق من حالته.'
+            ? 'التغيير بانتظار تأكيد الحفظ. تحقق من الحالة.'
             : _failure(_flow.failure),
       );
     } catch (_) {
       if (mounted) {
         setState(
           () => _message =
-              'تعذر حفظ الطلب أو تأكيده. تحقق من الحالة قبل إنشاء طلب آخر.',
+              'تعذر حفظ التغيير أو تأكيده. تحقق من الحالة قبل أي تغيير آخر.',
         );
       }
     } finally {
@@ -252,13 +254,13 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
       if (mounted) {
         setState(
           () => _message = _flow.status == DelegationStatus.confirmed
-              ? 'تأكد تنفيذ الطلب على الخادم.'
-              : 'احتفظنا بالطلب الأصلي. أعد التحقق أو المحاولة إذا لم يُسجّل.',
+              ? 'تم حفظ التغيير.'
+              : 'لم يتأكد الحفظ بعد، والتغيير محفوظ على هذا الجهاز. أعد التحقق أو المحاولة.',
         );
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _message = 'تعذر التحقق. الطلب الأصلي محفوظ.');
+        setState(() => _message = 'تعذر التحقق. التغيير محفوظ على هذا الجهاز.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -270,10 +272,10 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
     'identifier_taken' =>
       'رقم الهاتف مرتبط بحساب قائم. استخدم رقم الموظف المستقل.',
     'payload_mismatch' =>
-      'بيانات الطلب لا تطابق المحاولة الأصلية. تحقق من كلمة المرور الأصلية.',
+      'البيانات تختلف عن المحاولة الأولى. اكتب كلمة المرور نفسها التي كتبتها أول مرة.',
     'stale_day' => 'تغيّر يوم العمل. حدّثه قبل تعيين العد.',
     'staff_limit' => 'وصل الحساب إلى حد حسابات العد المتاحة.',
-    _ => 'لم يُقبل الطلب. راجع البيانات والصلاحية وحاول مجدداً.',
+    _ => 'لم يُقبل التغيير. راجع البيانات والصلاحية وحاول مجدداً.',
   };
   Future<void> _reviewTask(DelegatedClosingTask task) async {
     await Navigator.of(context).push<bool>(
@@ -330,21 +332,21 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
                     ),
                   if (_flow.restoringFailed) ...[
                     const Text(
-                      'تعذر استعادة الطلب المعلّق. يلزم التحقق قبل طلب جديد.',
+                      'تعذر قراءة التغيير المحفوظ على هذا الجهاز. تحقق منه قبل أي تغيير جديد.',
                     ),
                     OutlinedButton(
                       onPressed: _busy ? null : _check,
-                      child: const Text('إعادة التحقق من الطلب'),
+                      child: const Text('إعادة التحقق'),
                     ),
                   ],
                   if (pending != null) ...[
                     const Text(
-                      'طلب بانتظار التأكيد. بياناته ثابتة حتى تتضح النتيجة.',
+                      'تغيير بانتظار تأكيد الحفظ. لا يمكن تعديله حتى يتأكد.',
                     ),
                     OutlinedButton(
                       key: const Key('owner-staff-pending-check'),
                       onPressed: _busy ? null : _check,
-                      child: const Text('التحقق من حالة الطلب'),
+                      child: const Text('التحقق من الحالة'),
                     ),
                     if (_flow.status == DelegationStatus.absent ||
                         _flow.status == DelegationStatus.prepared) ...[
@@ -356,14 +358,14 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
                           enabled: !_busy,
                           decoration: ledgerFieldDecoration(
                             context,
-                            label: 'كلمة المرور الأصلية لإكمال الطلب',
+                            label: 'كلمة المرور نفسها لإكمال إنشاء الحساب',
                           ),
                         ),
                       FilledButton(
                         onPressed: _busy || !widget.canWrite()
                             ? null
                             : () => _run(pending, password: _password.text),
-                        child: const Text('إعادة الطلب نفسه'),
+                        child: const Text('إعادة المحاولة'),
                       ),
                     ],
                   ] else if (_directory != null) ...[
@@ -390,6 +392,7 @@ class _ClosingStaffScreenState extends State<ClosingStaffScreen>
                       controller: _phone,
                       enabled: _editable,
                       keyboardType: TextInputType.phone,
+                      inputFormatters: const [EnglishDigitsInputFormatter()],
                       textDirection: TextDirection.ltr,
                       decoration: ledgerFieldDecoration(
                         context,

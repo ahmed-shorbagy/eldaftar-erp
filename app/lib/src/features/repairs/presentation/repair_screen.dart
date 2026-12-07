@@ -414,7 +414,7 @@ class _RepairScreenState extends State<RepairScreen> {
     'repair_collect' => 'تم تحصيل المبلغ وإضافته إلى النقدية',
     'repair_cancel' => 'تم إرجاع المرمة دون إصلاح',
     'repair_archive' => 'تمت أرشفة المرمة',
-    _ => 'تم حفظ الطلب',
+    _ => 'تم الحفظ',
   };
 
   void _go(_Stage stage) => setState(() {
@@ -502,8 +502,8 @@ class _RepairScreenState extends State<RepairScreen> {
       _stage = _Stage.list;
       _noticeCode = null;
       _notice = unconfirmed.statusUnknown
-          ? 'النتيجة غير مؤكدة. أعد المحاولة بنفس الطلب.'
-          : 'الطلب محفوظ على الجهاز ولم يُؤكد بعد.';
+          ? 'لم نتأكد من الحفظ. أعد المحاولة دون تغيير البيانات.'
+          : 'المرمة محفوظة على هذا الجهاز ولم يتأكد حفظها بعد.';
     });
   }
 
@@ -539,9 +539,7 @@ class _RepairScreenState extends State<RepairScreen> {
       });
       _afterSaved(
         pending.kind,
-        result.replayed
-            ? 'تم التأكد من حفظ الطلب'
-            : _savedCopy(pending.kind, false),
+        result.replayed ? 'تم الحفظ' : _savedCopy(pending.kind, false),
       );
       return;
     }
@@ -750,16 +748,16 @@ class _RepairScreenState extends State<RepairScreen> {
                 if (_pending != null) _pendingBanner(),
                 if (_otherPending)
                   _banner(
-                    'يوجد طلب دفتر محفوظ. افتح الدفتر للتحقق منه قبل تسجيل مرمة جديدة.',
+                    'توجد عملية في الدفتر لم يتأكد حفظها. افتح الدفتر لإكمالها قبل تسجيل مرمة جديدة.',
                   ),
                 if (_pendingLoadFailed) ...[
                   _banner(
-                    'تعذّر قراءة الطلب المحفوظ. تبقى الكتابة متوقفة حتى استعادة الطلب.',
+                    'تعذّر قراءة ما حُفظ على هذا الجهاز. لا يمكن تسجيل جديد حتى يُقرأ.',
                     error: true,
                   ),
                   TextButton(
                     onPressed: _busy ? null : _boot,
-                    child: const Text('إعادة قراءة الطلب المحفوظ'),
+                    child: const Text('إعادة المحاولة'),
                   ),
                 ],
                 if (_notice != null) _banner(_notice!, tone: _noticeTone),
@@ -840,11 +838,11 @@ class _RepairScreenState extends State<RepairScreen> {
         children: [
           Text(
             _pendingUnknown
-                ? 'نتيجة طلب المرمة غير مؤكدة. أعد التحقق من الطلب المحفوظ.'
-                : 'طلب مرمة محفوظ بانتظار التأكيد.',
+                ? 'لم نتأكد من حفظ المرمة. أعد التحقق.'
+                : 'مرمة بانتظار تأكيد الحفظ.',
           ),
           const SizedBox(height: AppTokens.spaceSm),
-          const Text('إعادة المحاولة تتابع الطلب المحفوظ دون تكرار أثره.'),
+          const Text('إعادة المحاولة لا تسجّل المرمة مرتين.'),
           const SizedBox(height: AppTokens.spaceSm),
           FilledButton(
             key: const Key('repair-pending-retry'),

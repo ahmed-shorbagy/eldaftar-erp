@@ -53,7 +53,7 @@ String inventoryFailureCopy(String code) {
     return 'تغيّر يوم العمل. راجع العملية من جديد قبل التأكيد.';
   }
   if (code == 'shop_not_active') {
-    return 'الاشتراك غير نشط. العرض للقراءة فقط ولم تُرسل العملية.';
+    return 'الاشتراك غير نشط. التطبيق للعرض فقط ولم تُرسل العملية.';
   }
   if (code == 'not_found') return 'السجل المطلوب غير موجود.';
   if (code == 'already_allocated') return 'هذه الكمية خُصصت من قبل.';
@@ -82,10 +82,10 @@ String inventoryFailureCopy(String code) {
     return 'توجد عملية مالية معلّقة. أكمل التحقق قبل عملية جديدة.';
   }
   if (code == 'storage') {
-    return 'تعذر حفظ الطلب على هذا الجهاز. لم يُرسل شيء.';
+    return 'تعذر الحفظ على هذا الجهاز. لم يُرسل شيء.';
   }
   if (code == 'discarded') {
-    return 'تغيّرت الجلسة أو المتجر. أُهملت القراءة المتأخرة.';
+    return 'تغيّر الحساب أو المتجر. لم تُعرض البيانات القديمة.';
   }
   return openingFailureCopy(code);
 }

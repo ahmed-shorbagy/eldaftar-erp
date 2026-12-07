@@ -9,7 +9,7 @@ import '../domain/audit_trail.dart';
 abstract final class AuditTrailCopy {
   static const title = 'سجل العمليات';
   static const readOnly =
-      'صفحة السجل للقراءة فقط. لا يغيّر عرض السجل أي رصيد أو عملية.';
+      'صفحة السجل للعرض فقط. لا يغيّر عرض السجل أي رصيد أو عملية.';
   static const loading = 'جارٍ تحميل السجل';
   static const empty = 'لا توجد عمليات مسجّلة.';
   static const emptyFamily = 'لا توجد عمليات في هذا التصنيف.';
@@ -302,6 +302,16 @@ class _AuditCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            if (entry.detail != null) ...[
+              const SizedBox(height: AppTokens.spaceSm),
+              Text(
+                entry.detail!,
+                key: Key('audit-detail-${entry.id}'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             if (entry.actionLabel == 'عملية مسجّلة') ...[
               const SizedBox(height: AppTokens.spaceSm),
               Text(_ltr(entry.action), textDirection: TextDirection.ltr),

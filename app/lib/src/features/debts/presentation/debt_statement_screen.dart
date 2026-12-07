@@ -59,7 +59,7 @@ class _DebtStatementScreenState extends State<DebtStatementScreen>
   Timer? _sessionWatch;
   List<Uint8List>? _pages;
   StatementCapabilities _caps = const StatementCapabilities();
-  String _message = 'جارٍ إعداد كشف الحساب من الخادم…';
+  String _message = 'جارٍ إعداد كشف الحساب…';
   bool _preparing = true, _handoff = false;
   int _generation = 0;
   @override
@@ -129,7 +129,7 @@ class _DebtStatementScreenState extends State<DebtStatementScreen>
       setState(() {
         _preparing = false;
         _message =
-            'تغيّرت البيانات أو الجلسة. أعد إعداد الكشف قبل الحفظ أو المشاركة.';
+            'تغيّرت البيانات أو تسجيل الدخول. أعد إعداد الكشف قبل الحفظ أو المشاركة.';
       });
     }
   }
@@ -140,7 +140,7 @@ class _DebtStatementScreenState extends State<DebtStatementScreen>
     _clearPages();
     setState(() {
       _preparing = true;
-      _message = 'جارٍ إعداد كشف الحساب من الخادم…';
+      _message = 'جارٍ إعداد كشف الحساب…';
     });
     final result = await _flow.prepare();
     if (!mounted || generation != _generation) return;
@@ -205,13 +205,13 @@ class _DebtStatementScreenState extends State<DebtStatementScreen>
         StatementOutcome.prepared => 'تم إعداد الكشف.',
         StatementOutcome.saved => 'تم حفظ الملف في المكان الذي اخترته.',
         StatementOutcome.handedOff =>
-          'جرت محاولة تسليم الملف للنظام؛ النتيجة الخارجية غير مؤكدة. لا يمكن تأكيد المشاركة أو الطباعة الفعلية.',
+          'أُرسل الملف إلى الهاتف للمشاركة أو الطباعة، ولا نعرف إن تمّت. لا يمكن تأكيد المشاركة أو الطباعة الفعلية.',
         StatementOutcome.cancelled =>
-          'أُلغي اختيار النظام. لم يُؤكَّد حفظ أو طباعة.',
+          'أُلغيت نافذة الحفظ أو الطباعة. لم يُؤكَّد حفظ أو طباعة.',
         StatementOutcome.unavailable => 'هذا الإجراء غير متاح على هذا الجهاز.',
         StatementOutcome.stale =>
-          'تغيّر الكشف أو فقدت الجلسة صلاحيتها. أعد الإعداد وراجع الصفحات مجددًا.',
-        StatementOutcome.busy => 'جارٍ تنفيذ طلب سابق.',
+          'تغيّر الكشف أو انتهى تسجيل الدخول. أعد الإعداد وراجع الصفحات مجددًا.',
+        StatementOutcome.busy => 'جارٍ تنفيذ عملية سابقة.',
         StatementOutcome.failed =>
           'تعذر إتمام الإجراء. أعد المحاولة بعد التحقق من الاتصال.',
       };
@@ -291,7 +291,7 @@ class _DebtStatementScreenState extends State<DebtStatementScreen>
                         ),
                       if (_pages != null && _caps.print)
                         _button(
-                          'طباعة النظام',
+                          'طباعة',
                           !_handoff ? () => _act(StatementAction.print) : null,
                           'statement-print',
                         ),

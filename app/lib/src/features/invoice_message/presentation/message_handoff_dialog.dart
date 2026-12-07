@@ -56,7 +56,7 @@ class _MessageHandoffDialogState extends State<MessageHandoffDialog>
           _preview = null;
           _opened = false;
           _boundaryLost = true;
-          _notice = 'تغيّرت جلسة الحساب أو صلاحية الوصول. أعد فتح العملية.';
+          _notice = 'تغيّر تسجيل الدخول أو الصلاحية. أعد فتح العملية.';
         });
       }
     }
@@ -131,7 +131,7 @@ class _MessageHandoffDialogState extends State<MessageHandoffDialog>
         _preview = null;
         _opened = false;
         _boundaryLost = true;
-        _notice = 'تغيّرت جلسة الحساب أو صلاحية الوصول. أعد فتح العملية.';
+        _notice = 'تغيّر تسجيل الدخول أو الصلاحية. أعد فتح العملية.';
       } else if (result.updated != null) {
         _preview = result.updated;
         _notice =

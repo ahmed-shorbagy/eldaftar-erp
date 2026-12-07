@@ -13,12 +13,12 @@ abstract final class FeedbackCopy {
 
   // Device-only preferences: the choice still applies in this session.
   static const devicePreferenceFailed = 'تعذر الحفظ على هذا الجهاز';
-  static const devicePreferenceBody = 'يسري اختيارك في هذه الجلسة فقط.';
+  static const devicePreferenceBody = 'يسري اختيارك حتى تغلق التطبيق.';
 
   // Generic failures.
   static const unexpected = 'حدث خطأ غير متوقع. لم يُحفظ شيء.';
   static const notSavedRetry = 'تعذر حفظ التغيير. لم يُحفظ شيء.';
-  static const unknownOutcome = 'لم يصل رد الخادم';
+  static const unknownOutcome = 'لم نتأكد من الحفظ';
   static const unknownOutcomeBody =
-      'لا تكرر العملية. أعد المحاولة بنفس الطلب للتحقق من حفظه.';
+      'لا تكرر العملية. أعد المحاولة للتحقق من حفظها؛ لن تُسجَّل مرتين.';
 }

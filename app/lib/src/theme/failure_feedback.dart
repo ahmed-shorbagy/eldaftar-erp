@@ -84,7 +84,7 @@ FailureFeedback failureFeedback(FailureKind kind, {String? reason}) =>
     switch (kind) {
       FailureKind.offline => FailureFeedback(
         tone: MessageTone.warning,
-        title: reason ?? 'لا يوجد اتصال بالخادم',
+        title: reason ?? 'تعذر الاتصال',
         body: 'لم يُرسل شيء. أعد المحاولة عند عودة الاتصال.',
         actionLabel: FeedbackCopy.retry,
       ),
@@ -96,17 +96,17 @@ FailureFeedback failureFeedback(FailureKind kind, {String? reason}) =>
       ),
       FailureKind.rejected => FailureFeedback(
         tone: MessageTone.error,
-        title: reason ?? 'رفض الخادم الطلب',
+        title: reason ?? 'لم تُقبل العملية',
         body: 'لم يُحفظ شيء.',
       ),
       FailureKind.accessLost => FailureFeedback(
         tone: MessageTone.error,
-        title: reason ?? 'انتهت الجلسة أو تغيّرت الصلاحية',
+        title: reason ?? 'انتهى تسجيل الدخول أو تغيّرت الصلاحية',
         body: 'سجّل الدخول مجددًا ثم أعد المحاولة.',
       ),
       FailureKind.readOnly => FailureFeedback(
         tone: MessageTone.warning,
-        title: reason ?? 'الاشتراك للقراءة فقط',
+        title: reason ?? 'الاشتراك للعرض فقط',
         body: 'جدّد الاشتراك لتسجيل عمليات جديدة. بياناتك محفوظة.',
       ),
       FailureKind.stale => FailureFeedback(

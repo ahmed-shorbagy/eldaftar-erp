@@ -15,6 +15,7 @@ class ClosingItemGridView extends StatelessWidget {
     required this.onShowWeights,
     this.onAddItem,
     this.readOnly = false,
+    this.controls = true,
   });
 
   final ClosingItemGrid grid;
@@ -24,6 +25,11 @@ class ClosingItemGridView extends StatelessWidget {
   final ValueChanged<bool> onShowWeights;
   final VoidCallback? onAddItem;
   final bool readOnly;
+
+  /// False for the second table of karats 22 and 14 (owner note A5 of
+  /// 2026-12-07): the hint, «إضافة صنف آخر» and the weights switch belong to
+  /// the main table.
+  final bool controls;
 
   static String cellKey(String name, int karat) => '$name:$karat';
 
@@ -41,7 +47,7 @@ class ClosingItemGridView extends StatelessWidget {
           rowIndex: index,
         ));
       }
-      if (showWeights) {
+      if (showWeights && row.weighable) {
         for (final karat in row.karats) {
           fields.add((
             name: row.name,
@@ -123,11 +129,13 @@ class ClosingItemGridView extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'اكتب عدد القطع لكل صنف وعيار. الوزن اختياري.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppTokens.spaceSm),
+            if (controls) ...[
+              Text(
+                'اكتب عدد القطع لكل صنف وعيار. الوزن اختياري.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppTokens.spaceSm),
+            ],
             if (fits)
               table
             else
@@ -135,7 +143,7 @@ class ClosingItemGridView extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: table,
               ),
-            if (onAddItem != null)
+            if (controls && onAddItem != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
@@ -144,13 +152,14 @@ class ClosingItemGridView extends StatelessWidget {
                   child: const Text('إضافة صنف آخر'),
                 ),
               ),
-            SwitchListTile(
-              key: const Key('close-weights-toggle'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('إدخال الأوزان (اختياري)'),
-              value: showWeights,
-              onChanged: readOnly ? null : onShowWeights,
-            ),
+            if (controls)
+              SwitchListTile(
+                key: const Key('close-weights-toggle'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('إدخال الأوزان (اختياري)'),
+                value: showWeights,
+                onChanged: readOnly ? null : onShowWeights,
+              ),
           ],
         );
       },
@@ -209,43 +218,55 @@ class _GridRow extends StatelessWidget {
       );
     }
 
-    final countsRow = Row(
+    final name = Text(
+      // A bar or coin item names its own weight; its karat is fixed.
+      row.category == 'worked_jewelry' || !row.weighable
+          ? row.name
+          : '${row.name} · عيار ${row.karats.join('، ')}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    // A bar or a coin is counted, not weighed (owner note A6 of 2026-12-07).
+    final weighed = showWeights && row.weighable;
+    Widget boxes({required bool weight}) => Row(
       children: [
         SizedBox(
           width: nameWidth,
-          child: Text(
-            row.category == 'worked_jewelry'
-                ? row.name
-                : '${row.name} · عيار ${row.karats.join('، ')}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          // Owner note A4 of 2026-12-07: with weights on, each row of boxes
+          // says at its start whether it takes the count or the weight.
+          child: weighed
+              ? Text(
+                  weight ? 'الوزن' : 'العدد',
+                  key: Key(
+                    weight
+                        ? 'close-weight-label-$index'
+                        : 'close-count-label-$index',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : name,
         ),
         for (final karat in columns) ...[
           const SizedBox(width: AppTokens.spaceSm),
           row.karats.contains(karat)
-              ? cell(karat, weight: false)
+              ? cell(karat, weight: weight)
               : SizedBox(width: cellWidth),
         ],
       ],
     );
-    if (!showWeights) return countsRow;
+    if (!weighed) return boxes(weight: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        countsRow,
+        name,
+        const SizedBox(height: AppTokens.spaceSm / 2),
+        boxes(weight: false),
         const SizedBox(height: AppTokens.spaceSm),
-        Row(
-          children: [
-            SizedBox(width: nameWidth),
-            for (final karat in columns) ...[
-              const SizedBox(width: AppTokens.spaceSm),
-              row.karats.contains(karat)
-                  ? cell(karat, weight: true)
-                  : SizedBox(width: cellWidth),
-            ],
-          ],
-        ),
+        boxes(weight: true),
       ],
     );
   }

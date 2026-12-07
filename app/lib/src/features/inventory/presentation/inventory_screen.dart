@@ -367,7 +367,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       try {
         day = await _readDay();
       } catch (_) {
-        message = 'تعذر قراءة يوم العمل. لم يُرسل أمر.';
+        message = 'تعذر قراءة يوم العمل. لم يُرسل شيء.';
       }
       try {
         final pending = await widget.store.read(userId, shopId);
@@ -389,13 +389,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
             message = inventoryFailureCopy(result.code);
           } else if (result is InventoryUnconfirmed) {
             message = result.statusUnknown
-                ? 'لم يتأكد الحفظ. الطلب محفوظ على الجهاز ولم يُحتسب في الأرصدة.'
+                ? 'لم يتأكد الحفظ. العملية محفوظة على هذا الجهاز ولم تُحتسب في الأرصدة.'
                 : 'لم نتأكد من حفظ العملية. أعد المحاولة دون تغيير البيانات أو بدء عملية جديدة.';
           }
         } else if (pending != null) {
           otherPending = true;
           message =
-              'توجد عملية مالية معلّقة من الدفتر. أكملها من الدفتر قبل أي أمر مخزون.';
+              'توجد عملية مالية معلّقة من الدفتر. أكملها من الدفتر قبل أي عملية مخزون.';
         }
       } catch (_) {
         message ??= inventoryFailureCopy('storage');
@@ -476,7 +476,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   String? _closedCopy(DayAnchor? day) {
     if (widget.readOnly) {
-      return 'الاشتراك منتهٍ. المخزون للقراءة ولم يُرسل أمر.';
+      return 'الاشتراك منتهٍ. المخزون للعرض فقط ولم يُرسل شيء.';
     }
     if (day == null && _canOpenDay) {
       return 'اليوم مغلق. أي تعديل من هنا يفتح يوم عمل جديدًا ويُسجَّل عليه.';

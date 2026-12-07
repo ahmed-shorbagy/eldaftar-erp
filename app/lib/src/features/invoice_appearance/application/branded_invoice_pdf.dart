@@ -248,18 +248,9 @@ final class _Body {
     ],
     pw.SizedBox(height: 16),
     if (!compactFooter) _thanks(),
+    // Owner note B8 of 2026-12-07: the invoice ends at the thanks line and
+    // the contacts. The copy's number and time are still stored, not printed.
     _contacts(),
-    pw.SizedBox(height: 6),
-    pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.center,
-      children: [
-        _auto(
-          'نسخة رقم ${document.edition} · أُنشئت ${_clock(document.copyCreatedAtShop)}',
-          7.5,
-          color: style.muted,
-        ),
-      ],
-    ),
   ];
 
   pw.Widget _header() {
@@ -399,7 +390,17 @@ final class _Body {
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pdfText(line.itemName, style: const pw.TextStyle(fontSize: 10.5)),
+              // A short name with digits, «كسر عيار 21» (ADR 0058 decision
+              // 16), is set word by word: in one run the library drops the
+              // space between the Arabic and the digits.
+              if (RegExp('[0-9]').hasMatch(line.itemName) &&
+                  line.itemName.length <= 40)
+                _auto(line.itemName, 10.5)
+              else
+                pdfText(
+                  line.itemName,
+                  style: const pw.TextStyle(fontSize: 10.5),
+                ),
               if (line.categoryLabel.isNotEmpty)
                 pdfText(
                   line.categoryLabel,
@@ -444,40 +445,9 @@ final class _Body {
         ],
       ),
     );
-    final weights = pw.Container(
-      padding: const pw.EdgeInsets.all(10),
-      decoration: style.box(),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          _boxTitle('إجمالي الوزن'),
-          for (final row in document.weightByKarat)
-            _boxLine('عيار ${row.karat}', '${row.gramsText} جم'),
-          pw.Container(
-            margin: const pw.EdgeInsets.only(top: 4),
-            padding: const pw.EdgeInsets.only(top: 4),
-            decoration: pw.BoxDecoration(
-              border: pw.Border(
-                top: pw.BorderSide(color: style.line, width: .6),
-              ),
-            ),
-            child: _boxLine(
-              'الإجمالي',
-              '${document.totalGramsText} جم',
-              strong: true,
-            ),
-          ),
-        ],
-      ),
-    );
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Expanded(child: payment),
-        pw.SizedBox(width: 10),
-        pw.Expanded(child: weights),
-      ],
-    );
+    // Owner note B8 of 2026-12-07: no «إجمالي الوزن» box; each line keeps
+    // its own weight, and the payment takes the full width.
+    return payment;
   }
 
   pw.Widget _pricing() {
@@ -746,9 +716,4 @@ String _money(String value) {
     throw const FormatException('branded_invoice');
   }
   return displayPounds(parsed.value.poundsText);
-}
-
-String _clock(String value) {
-  if (value.length < 16) return value;
-  return shopNumericDateTime(value);
 }

@@ -15,6 +15,7 @@ import 'features/daily_ledger/application/pending_opening_store.dart';
 import 'features/audit_trail/domain/audit_trail.dart';
 import 'features/broadcasts/domain/broadcast_models.dart';
 import 'features/help/domain/help_models.dart';
+import 'features/account_removal/domain/account_removal.dart';
 import 'features/support/domain/support_models.dart';
 import 'features/onboarding/application/onboarding_store.dart';
 import 'features/shop_accounts/domain/shop_account_gateway.dart';
@@ -41,6 +42,7 @@ class ElDafttarApp extends StatelessWidget {
     this.shopImageGateway,
     this.helpGateway,
     this.supportGateway,
+    this.accountRemovalGateway,
     this.auditTrailGateway,
     this.broadcastGateway,
     this.appVersionGateway,
@@ -62,6 +64,7 @@ class ElDafttarApp extends StatelessWidget {
   final ShopImageGateway? shopImageGateway;
   final HelpGateway? helpGateway;
   final SupportGateway? supportGateway;
+  final AccountRemovalGateway? accountRemovalGateway;
   final AuditTrailGateway? auditTrailGateway;
   final BroadcastGateway? broadcastGateway;
   final AppVersionGateway? appVersionGateway;
@@ -107,6 +110,7 @@ class ElDafttarApp extends StatelessWidget {
               shopImageGateway: shopImageGateway,
               helpGateway: helpGateway,
               supportGateway: supportGateway,
+              accountRemovalGateway: accountRemovalGateway,
               auditTrailGateway: auditTrailGateway,
               broadcastGateway: broadcastGateway,
               appVersion: appVersion,

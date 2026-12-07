@@ -103,7 +103,7 @@ class ExchangeEffectReview extends StatelessWidget {
             for (final entry in methodEffects.entries)
               Text('${_method(entry.key)}: ${money(entry.value)}'),
             for (final line in review.netLines) Text(metal(line)),
-            const Text('يُحفظ المرتجع والبديل معًا بعد تأكيد الخادم.'),
+            const Text('يُحفظ المرتجع والبديل معًا بعد التأكيد.'),
           ],
         ),
       ),

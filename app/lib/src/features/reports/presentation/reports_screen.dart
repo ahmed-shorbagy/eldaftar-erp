@@ -222,7 +222,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         _loading = false;
         _report = null;
         _days = null;
-        _error = 'تعذر تحميل التقرير من الخادم. تحقق من الاتصال وأعد المحاولة.';
+        _error = 'تعذر تحميل التقرير. تحقق من الاتصال وأعد المحاولة.';
       });
     }
   }

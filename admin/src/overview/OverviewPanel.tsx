@@ -11,6 +11,8 @@ import { formatExactCount, formatServerInstant } from '../subscribers/subscripti
 import { tokens } from '../theme/tokens.ts'
 import { OverviewError, type AdminOverview, type OverviewGateway } from './OverviewGateway.ts'
 import { overviewCopy } from './copy.ts'
+import type { PlaceFiguresGateway } from './PlaceFiguresGateway.ts'
+import { PlaceFiguresSection } from './PlaceFiguresSection.tsx'
 
 type Phase = 'loading' | 'ready' | 'error' | 'accessLost'
 
@@ -20,10 +22,13 @@ type Phase = 'loading' | 'ready' | 'error' | 'accessLost'
  */
 export function OverviewPanel({
   gateway,
+  placesGateway = null,
   onAccessLost,
   onOpen,
 }: {
   gateway: OverviewGateway
+  /** Shops by place (ADR 0060); the block is left out without it. */
+  placesGateway?: PlaceFiguresGateway | null
   onAccessLost: () => void
   onOpen: (route: AdminRoute) => void
 }) {
@@ -142,6 +147,10 @@ export function OverviewPanel({
               <Figure label={overviewCopy.supportAnswered} value={overview.support.answered} />
             </FigureGrid>
           </Section>
+
+          {placesGateway && (
+            <PlaceFiguresSection gateway={placesGateway} onAccessLost={onAccessLost} reloadToken={reloadToken} />
+          )}
 
           <Section title={overviewCopy.appTitle}>
             <Box

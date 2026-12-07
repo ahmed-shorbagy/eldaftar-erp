@@ -1,6 +1,7 @@
 # ADR 0032: Admin subscriber contact reveal
 
 Status: implemented, locally verified and development-deployed for the bounded ADM-07 slice on 2026-10-25. [Validation](../reviews/admin-subscriber-contact-2026-10-25/validation.md), [deployment/preservation](../reviews/admin-subscriber-contact-2026-10-25/deployment.md). Email and owner display name stay hidden. Directory list/get allowlists stay contact-free. D21 shop ledger access, grant-management UI, HELP-02 and ADM-06 remain separate. Frontend publication and owner acceptance remain pending.
+Amended 2026-12-07 by [ADR 0060](0060-admin-dates-email-places.md): the email is shown with the phone through `admin_get_subscriber_contact_v2`, under the same permission, each reveal recorded. The owner display name stays hidden; v1 is unchanged.
 
 Related requirement IDs: ADM-07
 Supersedes: none. Extends [ADR 0027](0027-admin-subscriber-directory.md) with an explicit PII capability.

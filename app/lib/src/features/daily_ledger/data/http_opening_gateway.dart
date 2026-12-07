@@ -53,6 +53,8 @@ import '../application/idempotency_key.dart';
 import '../application/pending_financial_command.dart';
 import '../application/opening_gateway.dart';
 import '../domain/closing_below_zero.dart';
+import '../domain/closing_book.dart';
+import '../domain/member_count.dart';
 import '../domain/financial_draft.dart';
 import 'daily_ledger_codec.dart';
 import '../application/ledger_date_gateway.dart';
@@ -103,6 +105,8 @@ const _errorCodes = <String>{
   'stale_day',
   'count_mismatch',
   'below_zero_changed',
+  'task_unavailable',
+  'not_employee',
   'journal_imbalance',
   'already_settled',
   'settlement_exceeds_obligation',
@@ -185,6 +189,8 @@ class HttpOpeningGateway
         ClosingDelegationGateway,
         ClosingObservationGateway,
         ClosingBelowZeroGateway,
+        ClosingV4Gateway,
+        MemberCountGateway,
         InventoryDayOpener,
         InvoiceDispatchGateway,
         PurchaseSettlementGateway,
@@ -473,6 +479,128 @@ class HttpOpeningGateway
   });
 
   @override
+  Future<ClosingBook> closingBook({required String callerUserId}) async {
+    final response = await _post(callerUserId, 'get_closing_book_v1', const {});
+    if (response.statusCode >= 400) {
+      throw FormatException(_errorCode(response.body) ?? 'unavailable');
+    }
+    return ClosingBook.parse(jsonDecode(response.body));
+  }
+
+  @override
+  Future<FinancialCommandResult> closeDayV4({
+    required String callerUserId,
+    required String idempotencyKey,
+    required FinancialDayState expected,
+    required Map<String, Object?> close,
+  }) => _financialCommand(callerUserId, 'close_daily_ledger_day_v4', {
+    'p_idempotency_key': idempotencyKey,
+    'p_day_id': expected.dayId,
+    'p_expected_version': expected.dayVersion,
+    'p_close': close,
+  });
+
+  Future<Object?> _memberCountRead(String user, String rpc) async {
+    try {
+      final response = await _post(user, rpc, const {});
+      if (response.statusCode >= 400) {
+        throw MemberCountReadException(
+          _errorCode(response.body) ?? 'unavailable',
+        );
+      }
+      return jsonDecode(response.body);
+    } on _CallerRejected catch (error) {
+      throw MemberCountReadException(error.code);
+    } on _OwnerChanged {
+      throw const MemberCountReadException('session_expired');
+    } on MemberCountReadException {
+      rethrow;
+    } catch (_) {
+      throw const MemberCountReadException();
+    }
+  }
+
+  Future<MemberCountResult> _memberCountCommand(
+    String user,
+    String rpc,
+    Map<String, Object?> body,
+  ) async {
+    try {
+      final response = await _post(user, rpc, body);
+      if (response.statusCode >= 500) return const MemberCountUnknown();
+      if (response.statusCode >= 400) {
+        return MemberCountRejected(_errorCode(response.body) ?? 'unavailable');
+      }
+      final value = jsonDecode(response.body);
+      if (value is! Map ||
+          value['ok'] != true ||
+          value['task_id'] is! String ||
+          !isUuid(value['task_id'] as String)) {
+        return const MemberCountUnknown();
+      }
+      return MemberCountAccepted(
+        value['task_id'] as String,
+        closed: value['closed'] == true,
+      );
+    } on _OwnerChanged {
+      return const MemberCountUnknown();
+    } on _CallerRejected catch (error) {
+      return MemberCountRejected(error.code);
+    } catch (_) {
+      return const MemberCountUnknown();
+    }
+  }
+
+  @override
+  Future<MemberCountBoard> memberCounts({required String callerUserId}) async {
+    final value = await _memberCountRead(callerUserId, 'list_member_counts_v1');
+    try {
+      return MemberCountBoard.parse(value);
+    } on FormatException {
+      throw const MemberCountReadException();
+    }
+  }
+
+  @override
+  Future<MemberCountResult> changeMemberCount({
+    required String callerUserId,
+    required String idempotencyKey,
+    required String action,
+    String? memberId,
+    String? taskId,
+  }) => _memberCountCommand(callerUserId, 'mutate_member_count_v1', {
+    'p_key': idempotencyKey,
+    'p_action': action,
+    'p_member': memberId,
+    'p_task': taskId,
+  });
+
+  @override
+  Future<MemberCountForm?> myMemberCount({required String callerUserId}) async {
+    final value = await _memberCountRead(
+      callerUserId,
+      'get_my_member_count_v1',
+    );
+    try {
+      return MemberCountForm.parse(value);
+    } on FormatException {
+      throw const MemberCountReadException();
+    }
+  }
+
+  @override
+  Future<MemberCountResult> submitMemberCount({
+    required String callerUserId,
+    required String idempotencyKey,
+    required String taskId,
+    required Map<String, Object?> counts,
+  }) => _memberCountCommand(callerUserId, 'submit_member_count_v1', {
+    'p_key': idempotencyKey,
+    'p_task': taskId,
+    'p_counts': counts,
+  });
+
+  @override
   Future<ConfirmResult> confirm({
     required String callerUserId,
     required String idempotencyKey,
@@ -612,13 +740,17 @@ class HttpOpeningGateway
       );
     }
     final rpc = switch (command.kind) {
+      'sale' when saleHoldsScrapLines(command.body['p_payload']) =>
+        'post_daily_ledger_trade_v3',
       'sale' ||
       'purchase' ||
       'expense' ||
       'scrap_sale' => 'post_daily_ledger_trade',
       // A close that skipped balances below zero carries the list he saw.
       'close_day' =>
-        command.body['p_below_zero'] is Map
+        command.body['p_close'] is Map
+            ? 'close_daily_ledger_day_v4'
+            : command.body['p_below_zero'] is Map
             ? 'close_daily_ledger_day_v3'
             : command.body['p_counts'] is Map &&
                   (command.body['p_counts'] as Map)['version'] == 2
@@ -631,7 +763,7 @@ class HttpOpeningGateway
       'open_day' => 'open_daily_ledger_day',
       'purchase_settlement' => 'settle_purchase_cash_payable',
       'cash_transfer' => 'post_daily_ledger_cash_transfer',
-      'scrap_to_stock' => 'post_daily_ledger_scrap_to_stock',
+      'scrap_to_stock' => _scrapToStockRpc(command.body['p_payload']),
       'sale_return' || 'purchase_return' => 'post_daily_ledger_return',
       'customer_return' => 'post_customer_return_v1',
       'linked_return' => 'post_linked_return_v1',
@@ -727,7 +859,7 @@ class HttpOpeningGateway
     required String action,
     Map<String, Object?>? replacement,
   }) async => parseTradeChangeReview(
-    await _ledgerFeatureRead(userId, 'review_ledger_trade_change_v1', {
+    await _ledgerFeatureRead(userId, 'review_ledger_trade_change_v2', {
       'p_operation_id': operationId,
       'p_action': action,
       'p_replacement': replacement,
@@ -747,7 +879,7 @@ class HttpOpeningGateway
     }
     return _financialCommand(
       userId,
-      'post_ledger_trade_change_v1',
+      'post_ledger_trade_change_v2',
       command.body,
     );
   }
@@ -757,10 +889,13 @@ class HttpOpeningGateway
     required String callerUserId,
     required String idempotencyKey,
     required FinancialDraft draft,
-  }) => _financialCommand(callerUserId, 'post_daily_ledger_trade', {
-    'p_idempotency_key': idempotencyKey,
-    'p_payload': draft.toJson(),
-  });
+  }) => _financialCommand(
+    callerUserId,
+    draft.holdsScrapLines
+        ? 'post_daily_ledger_trade_v3'
+        : 'post_daily_ledger_trade',
+    {'p_idempotency_key': idempotencyKey, 'p_payload': draft.toJson()},
+  );
 
   @override
   Future<FinancialCommandResult> postCustomerReturn({
@@ -1052,10 +1187,18 @@ class HttpOpeningGateway
     required String callerUserId,
     required String idempotencyKey,
     required Map<String, Object?> payload,
-  }) => _financialCommand(callerUserId, 'post_daily_ledger_scrap_to_stock', {
+  }) => _financialCommand(callerUserId, _scrapToStockRpc(payload), {
     'p_idempotency_key': idempotencyKey,
     'p_payload': payload,
   });
+
+  /// Owner note A1 of 2026-12-07 (ADR 0058 decision 17): a move into the
+  /// shop's own bar or coin items carries lines and goes to the v2 command;
+  /// every other move keeps the command installed builds use.
+  static String _scrapToStockRpc(Object? payload) =>
+      payload is Map && payload['version'] == 2
+      ? 'post_scrap_to_stock_v2'
+      : 'post_daily_ledger_scrap_to_stock';
 
   @override
   Future<FinancialCommandResult> returnOperation({

@@ -81,7 +81,7 @@ class _LedgerTradeChangeScreenState extends State<LedgerTradeChangeScreen> {
         if (existing != null) {
           setState(
             () => _message =
-                'يوجد طلب مالي محفوظ. تحقق منه في الدفتر قبل تسجيل تغيير جديد.',
+                'توجد عملية مالية لم يتأكد حفظها. تحقق منها في الدفتر قبل تسجيل تغيير جديد.',
           );
           return;
         }
@@ -145,7 +145,7 @@ class _LedgerTradeChangeScreenState extends State<LedgerTradeChangeScreen> {
             setState(() {
               _unknown = true;
               _message =
-                  'تعذر التحقق من الطلب. يبقى محفوظًا حتى تتأكد النتيجة.';
+                  'تعذر التحقق. يبقى التغيير محفوظًا على هذا الجهاز حتى يتأكد.';
             });
           }
         } else {
@@ -166,7 +166,7 @@ class _LedgerTradeChangeScreenState extends State<LedgerTradeChangeScreen> {
         setState(() {
           _unknown = true;
           _message =
-              'لم نتأكد من الحفظ. الطلب محفوظ قيد المتابعة. لا تعِد إدخاله.';
+              'لم نتأكد من الحفظ. التغيير محفوظ على هذا الجهاز. لا تعِد إدخاله.';
         });
       }
     } catch (_) {
@@ -174,8 +174,8 @@ class _LedgerTradeChangeScreenState extends State<LedgerTradeChangeScreen> {
         setState(() {
           _unknown = _pending != null;
           _message = _unknown
-              ? 'تعذر التأكد من الحفظ. تحقق أو أعد المحاولة بالطلب نفسه.'
-              : 'تعذر حفظ الطلب على الجهاز. لم يُرسل التغيير.';
+              ? 'تعذر التأكد من الحفظ. تحقق أو أعد المحاولة دون تغيير البيانات.'
+              : 'تعذر الحفظ على هذا الجهاز. لم يُرسل التغيير.';
         });
       }
     } finally {
@@ -326,13 +326,13 @@ class _LedgerTradeChangeScreenState extends State<LedgerTradeChangeScreen> {
                       onPressed: _busy || !readable || !widget.canWrite()
                           ? null
                           : _send,
-                      child: const Text('إعادة المحاولة بالطلب نفسه'),
+                      child: const Text('إعادة المحاولة'),
                     ),
                     TextButton(
                       onPressed: _busy
                           ? null
                           : () => Navigator.pop(context, false),
-                      child: const Text('العودة مع بقاء الطلب قيد المتابعة'),
+                      child: const Text('العودة مع بقاء التغيير محفوظًا'),
                     ),
                   ] else
                     FilledButton(

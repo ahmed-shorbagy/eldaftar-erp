@@ -92,7 +92,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         _error = true;
         _message = switch (error.failure) {
           PaymentMethodsFailure.unauthorized =>
-            'انتهت الجلسة. سجّل الدخول مجددًا.',
+            'انتهى تسجيل الدخول. سجّل الدخول مجددًا.',
           _ => 'تعذر تحميل وسائل الدفع. حاول مجددًا.',
         };
       });
@@ -158,7 +158,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         _error = true;
         _message = switch (error.failure) {
           PaymentMethodsFailure.unauthorized =>
-            'انتهت الجلسة. سجّل الدخول مجددًا.',
+            'انتهى تسجيل الدخول. سجّل الدخول مجددًا.',
           PaymentMethodsFailure.invalidInput =>
             'تحقق من الأسماء وحالة الأرشفة.',
           PaymentMethodsFailure.rejected => 'الاشتراك لا يسمح بالتعديل الآن.',

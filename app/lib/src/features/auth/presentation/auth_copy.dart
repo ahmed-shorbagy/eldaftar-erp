@@ -47,7 +47,7 @@ abstract final class AuthCopy {
   static const signInAction = 'دخول';
   static const signInBusy = 'جارٍ تسجيل الدخول…';
   static const signUpAction = 'إنشاء الحساب';
-  static const signUpBusy = 'جارٍ إرسال طلب التسجيل…';
+  static const signUpBusy = 'جارٍ إنشاء الحساب…';
   static const retryAction = 'إعادة المحاولة';
   static const emailInvalid = 'أدخل بريدًا إلكترونيًا صحيحًا';
   static const phoneInvalid = 'أدخل رقم هاتف صحيحًا للدولة المختارة';
@@ -69,15 +69,15 @@ abstract final class AuthCopy {
   static const signInUnavailable = 'خدمة تسجيل الدخول غير متاحة الآن.';
   static const unavailable = 'خدمة تسجيل الدخول غير متاحة الآن.';
   static const signupUnknown =
-      'لم نتأكد من حفظ الحساب. لا تعتبر الطلب مكتملًا. أعد المحاولة بنفس البيانات دون تغييرها.';
+      'لم نتأكد من حفظ الحساب. لا تعتبره مكتملًا. أعد المحاولة بنفس البيانات دون تغييرها.';
   static const signupInvalidInput =
       'تعذر قبول البيانات. راجع الحقول وحاول مجددًا.';
   static const signupIdentifierTaken =
       'هذا البريد أو الهاتف مرتبط بحساب موجود. سجّل الدخول بالحساب نفسه.';
   static const signupKeyReused =
-      'هذا الطلب استُخدم ببيانات مختلفة. أعد المحاولة بنفس البيانات أو سجّل الدخول.';
+      'تغيّرت البيانات عن المحاولة السابقة. أعد المحاولة بنفس البيانات أو سجّل الدخول.';
   static const signupIdentityMismatch =
-      'تعذر ربط الجلسة بالحساب بعد التسجيل. لم يُفتح المتجر.';
+      'تعذر الدخول إلى الحساب بعد التسجيل. لم يُفتح المتجر.';
   static const signupUnavailable = 'خدمة التسجيل غير متاحة الآن. حاول مجددًا.';
   static const signupCredentials =
       'تعذر الدخول بكلمة المرور بعد التسجيل. أعد المحاولة بنفس البيانات.';

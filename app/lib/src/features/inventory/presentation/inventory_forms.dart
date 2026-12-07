@@ -1520,8 +1520,8 @@ class OlderPageControl extends StatelessWidget {
         children: [
           Text(
             older
-                ? 'المعروض $count $noun. توجد صفوف أقدم ولم تُعرض القائمة كلها.'
-                : 'المعروض $count $noun. لا يوجد مؤشر لصف أقدم.',
+                ? 'المعروض $count $noun. توجد أقدم منها لم تُعرض.'
+                : 'المعروض $count $noun، وهي كل القائمة.',
           ),
           if (older)
             OutlinedButton(

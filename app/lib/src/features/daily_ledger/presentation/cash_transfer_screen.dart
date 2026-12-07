@@ -155,7 +155,7 @@ class _CashTransferScreenState extends State<CashTransferScreen> {
           if (!commandSaved) _key = null;
           _message = commandSaved
               ? 'حالة التحويل غير معروفة. تحقق قبل المتابعة.'
-              : 'تعذر حفظ طلب التحويل. راجع أي عملية معلقة.';
+              : 'تعذر حفظ التحويل. راجع أي عملية معلقة.';
         });
       }
     } finally {

@@ -55,14 +55,14 @@ String debtIssueText(DebtIssue issue) => switch (issue) {
 };
 
 String debtFailureText(String code) => switch (code) {
-  'shop_not_active' => 'الحساب منتهٍ. يمكن قراءة النوتة فقط.',
+  'shop_not_active' => 'الحساب منتهٍ. يمكن عرض النوتة فقط.',
   'stale_debt' => 'تغيّر الرصيد. أعد فتح الدين قبل التأكيد.',
   'stale_day' => 'تغيّر يوم العمل. أعد المراجعة قبل التأكيد.',
   'day_closed' => 'يوم العمل مغلق. افتح اليوم قبل سداد يحرك النقد أو الذهب.',
   'settlement_exceeds_obligation' => 'السداد أكبر من المتبقي.',
   'duplicate_debt' => 'يوجد دين مطابق. افتح السجل القائم من النوتة.',
   'duplicate_reference' => 'هذا المرجع مستخدم من قبل.',
-  'payload_mismatch' => 'طلب الحفظ لا يطابق المحاولة السابقة.',
+  'payload_mismatch' => 'البيانات تختلف عن المحاولة السابقة.',
   'ledger_effect_required' => debtIssueText(DebtIssue.ledgerEffectRequired),
   'partly_settled' => 'لا يمكن إلغاء دين تم سداد جزء منه.',
   'source_cancel_forbidden' => 'لا يمكن إلغاء دين مصدره شراء أو التزام ذهب.',
@@ -71,12 +71,12 @@ String debtFailureText(String code) => switch (code) {
   'duplicate_archive' => 'هذا الرصيد مؤرشف بالفعل.',
   'settlement_not_allowed' => 'لا يمكن سداد دين ملغى.',
   'negative_owned_balance' => 'الرصيد المملوك لا يكفي لهذا السداد.',
-  'other_pending' => 'يوجد طلب آخر بانتظار التأكيد.',
-  'storage' => 'تعذر حفظ الطلب على هذا الجهاز.',
+  'other_pending' => 'توجد عملية أخرى بانتظار التأكيد.',
+  'storage' => 'تعذر الحفظ على هذا الجهاز.',
   'not_found' => 'الدين غير موجود.',
-  'forbidden' => 'لا يمكن تنفيذ هذا الطلب.',
-  'session_expired' => 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
-  _ => 'تعذر إتمام الطلب. تحقق من الاتصال وأعد المحاولة.',
+  'forbidden' => 'لا يمكن تنفيذ هذه العملية.',
+  'session_expired' => 'انتهى تسجيل الدخول. سجّل الدخول مرة أخرى.',
+  _ => 'تعذر إتمام العملية. تحقق من الاتصال وأعد المحاولة.',
 };
 
 String debtMoney(BigInt piastres, {bool exact = false}) {

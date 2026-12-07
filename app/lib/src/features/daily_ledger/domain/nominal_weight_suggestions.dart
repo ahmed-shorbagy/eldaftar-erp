@@ -209,8 +209,20 @@ List<NominalWeightSuggestion> nominalSuggestionsFor({
       ),
     );
   }
+  if (shopItemsOnly) {
+    // Owner note A10 of 2026-12-07: his items from the lightest to the
+    // heaviest, not the newest first. Equal weights keep the read order.
+    final order = {for (final (i, s) in resolved.indexed) s: i};
+    resolved.sort((a, b) {
+      final byWeight = _milligrams(a.grams).compareTo(_milligrams(b.grams));
+      return byWeight != 0 ? byWeight : order[a]!.compareTo(order[b]!);
+    });
+  }
   return resolved;
 }
+
+/// «31.100» → 31100. The grams are already checked to three decimals.
+BigInt _milligrams(String grams) => BigInt.parse(grams.replaceFirst('.', ''));
 
 String _normalize(String label) => label.trim().replaceAll(RegExp(r'\s+'), ' ');
 

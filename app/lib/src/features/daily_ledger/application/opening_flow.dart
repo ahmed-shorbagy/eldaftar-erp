@@ -489,11 +489,16 @@ class OpeningFlowCoordinator {
     required PendingOpening pending,
     required String operationId,
   }) async {
-    final read = await _readAfterCommit(userId, operationId);
+    final (read, answered) = await _readAfterCommit(userId, operationId);
     if (read is OpeningReady) {
       await _retire(userId: userId, shopId: shopId);
       _unresolved = false;
       return read;
+    }
+    if (answered != null && await _requestUnknown(userId, pending)) {
+      await _retire(userId: userId, shopId: shopId);
+      _unresolved = false;
+      return OpeningIdle(answered);
     }
     final acknowledged = PendingOpening(
       idempotencyKey: pending.idempotencyKey,
@@ -506,6 +511,24 @@ class OpeningFlowCoordinator {
     return read;
   }
 
+  /// Whether the server, asked about [pending]'s request after a read that
+  /// showed no opening, says it does not know it. A stored acknowledgement
+  /// then describes data the server no longer has (a reset shop, ADR 0059),
+  /// and «تم فتح الدفتر» over the empty ledger would be false (Q6 of the
+  /// developer's answers of 2026-12-07). Only an explicit `absent` counts.
+  Future<bool> _requestUnknown(String userId, PendingOpening pending) async {
+    if (!_alive) return false;
+    try {
+      final status = await _gateway.status(
+        callerUserId: userId,
+        idempotencyKey: pending.idempotencyKey,
+      );
+      return status is StatusAbsent && _alive;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// The server already acknowledged the opening, so a confirmed ledger is
   /// the refreshed one. The feed is not checked: it holds the open day's
   /// page only, names the row `opening_balances` on the home read, and no
@@ -513,20 +536,26 @@ class OpeningFlowCoordinator {
   bool _matches(DailyLedgerView ledger) =>
       ledger.isConfirmed && ledger.businessDay != null;
 
-  Future<OpeningFlow> _readAfterCommit(
+  /// The flow after the acknowledged opening's read, with the ledger when the
+  /// read answered without an opening (null when it failed or was ready).
+  Future<(OpeningFlow, DailyLedgerView?)> _readAfterCommit(
     String userId,
     String operationId,
   ) async {
     try {
       final ledger = await _gateway.ledger(callerUserId: userId);
-      if (!_matches(ledger)) {
-        return OpeningRefreshFailed(operationId: operationId);
-      }
-      return OpeningReady(ledger);
+      if (_matches(ledger)) return (OpeningReady(ledger), null);
+      return (
+        OpeningRefreshFailed(operationId: operationId),
+        ledger.isConfirmed ? null : ledger,
+      );
     } on LedgerReadException catch (error) {
-      return OpeningRefreshFailed(operationId: operationId, code: error.code);
+      return (
+        OpeningRefreshFailed(operationId: operationId, code: error.code),
+        null,
+      );
     } catch (_) {
-      return OpeningRefreshFailed(operationId: operationId);
+      return (OpeningRefreshFailed(operationId: operationId), null);
     }
   }
 

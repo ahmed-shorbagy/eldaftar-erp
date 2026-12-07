@@ -14,7 +14,7 @@ abstract final class SubscriptionCopy {
   static const pendingBody =
       'الحساب ينتظر التفعيل. أدخل رمز الاشتراك الذي استلمته لتفعيل المتجر.';
   static const expiredBody =
-      'انتهى الاشتراك. العرض الحالي للقراءة فقط. أدخل رمز التجديد لاستعادة الكتابة.';
+      'انتهى الاشتراك. العرض الحالي للعرض فقط. أدخل رمز التجديد لاستعادة الكتابة.';
   static const renewalBody =
       'يمكنك تجديد الاشتراك قبل انتهائه. أدخل رمز التجديد لتمديد المدة.';
   static const codeLabel = 'رمز الاشتراك';
@@ -25,7 +25,7 @@ abstract final class SubscriptionCopy {
   static const close = 'إغلاق';
   static const later = 'لاحقًا';
   static const success = 'تم تفعيل الاشتراك بنجاح.';
-  static const replayed = 'تم تأكيد التفعيل السابق بنفس الطلب.';
+  static const replayed = 'كان التفعيل قد تم من قبل.';
   static const openAction = 'تفعيل الاشتراك';
   static const invalid = 'أدخل رمز اشتراك صالحًا.';
   static const failed = 'تعذر تفعيل الاشتراك. تحقق من الرمز وحاول مجددًا.';
@@ -33,10 +33,10 @@ abstract final class SubscriptionCopy {
   static const reused = 'هذا الرمز مستخدم مسبقًا.';
   static const foreign = 'هذا الرمز غير مرتبط بهذا الحساب.';
   static const rateLimited = 'محاولات كثيرة غير صحيحة. انتظر ثم حاول مجددًا.';
-  static const keyReused = 'هذا الطلب استُخدم برمز مختلف. أعد المحاولة.';
-  static const unauthorized = 'انتهت الجلسة. سجّل الدخول مجددًا.';
+  static const keyReused = 'تغيّر الرمز عن المحاولة السابقة. أعد المحاولة.';
+  static const unauthorized = 'انتهى تسجيل الدخول. سجّل الدخول مجددًا.';
   static const unknown =
-      'لم نتأكد من التفعيل. لا تعتبر الطلب مكتملًا. أعد المحاولة بنفس الرمز.';
+      'لم نتأكد من التفعيل. لا تعتبره مكتملًا. أعد المحاولة بنفس الرمز.';
   static const refetchFailed =
       'تم التفعيل. تعذر تحديث بيانات المتجر. ستُعاد المحاولة تلقائيًا.';
 

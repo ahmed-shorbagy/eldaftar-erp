@@ -17,7 +17,7 @@ class SupabaseAuditTrailGateway implements AuditTrailGateway {
     try {
       final raw = await _client
           .rpc(
-            'list_shop_audit_trail_v1',
+            'list_shop_audit_trail_v2',
             params: {
               'p_family': auditTrailFamilyToApi(family),
               'p_before_at': beforeAt?.toUtc().toIso8601String(),

@@ -767,7 +767,7 @@ void main() {
       isEmpty,
     );
     expect(drafts.saved, isNull);
-    expect(find.text('حُذفت مسودة لم تُرسل من يوم سابق'), findsOneWidget);
+    expect(find.text('حُذفت ملاحظة لم تُرسل من يوم سابق'), findsOneWidget);
     expect(notes.posts, 0);
   });
 

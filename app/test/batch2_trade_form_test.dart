@@ -195,11 +195,13 @@ void main() {
             .widget<TextField>(find.byKey(const Key('trade-grams-0')))
             .controller!
             .text,
-        '17',
+        // Two decimals, as every weight (ADR 0050 decision 7); seen as «17»
+        // on the emulator during the walkthrough of 2026-12-07.
+        '17.00',
       );
-      await revealTrade(tester, find.byKey(const Key('trade-nominal-more-0')));
-      await tester.tap(find.byKey(const Key('trade-nominal-more-0')));
-      await tester.pumpAndSettle();
+      // Owner note A10 of 2026-12-07: the picker reads every page of his
+      // items when it opens, so the form has no «المزيد» of its own.
+      expect(find.byKey(const Key('trade-nominal-more-0')), findsNothing);
       await revealTrade(tester, find.byKey(const Key('trade-nominals-0')));
       await tester.tap(find.byKey(const Key('trade-nominals-0')));
       await tester.pumpAndSettle();
@@ -214,7 +216,7 @@ void main() {
             .widget<TextField>(find.byKey(const Key('trade-grams-0')))
             .controller!
             .text,
-        '15.5',
+        '15.50',
       );
       expect(catalog.coinCursors, contains('coins-2'));
       // Owner answer B5 of 2026-11-25: a coin or bar has a known weight, so
@@ -238,7 +240,7 @@ void main() {
             .widget<TextField>(find.byKey(const Key('trade-grams-0')))
             .controller!
             .text,
-        '15.5',
+        '15.50',
       );
     },
   );
@@ -278,14 +280,14 @@ void main() {
           .widget<TextField>(find.byKey(const Key('trade-grams-0')))
           .controller!
           .text,
-      '4',
+      '4.00',
     );
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('trade-grams-1')))
           .controller!
           .text,
-      '4',
+      '4.00',
     );
   });
 

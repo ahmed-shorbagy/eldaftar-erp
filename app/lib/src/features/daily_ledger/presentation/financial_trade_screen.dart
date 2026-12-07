@@ -41,6 +41,7 @@ import 'exchange_effect_review.dart';
 import 'opening_copy.dart';
 import 'trade_item_picker.dart';
 import 'trade_nominal_picker.dart';
+import '../../../theme/count_input.dart';
 
 class FinancialTradeScreen extends StatefulWidget {
   const FinancialTradeScreen({
@@ -166,7 +167,6 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
   bool _unknown = false;
   bool _committed = false;
   String? _operationId;
-  bool _catalogLoading = false;
   bool _nominalFailed = false;
 
   /// The shop's bullion and coin items were read: the forms then offer those
@@ -174,8 +174,6 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
   bool _shopItemsLoaded = false;
   bool _invoiceBusy = false;
   int _catalogGeneration = 0;
-  String? _denomCursor;
-  String? _coinCursor;
   List<CatalogDenomination> _denoms = const [];
   List<CatalogCoin> _coins = const [];
   List<CatalogProduct> _products = const [];
@@ -249,10 +247,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
       _step = 1;
       _items.first.name.text = 'كسر';
     }
-    if (widget.catalog != null) {
-      _catalogLoading = true;
-      unawaited(_loadCatalogPages());
-    }
+    if (widget.catalog != null) unawaited(_loadCatalogPages());
   }
 
   void _prefill(Map<String, Object?> initial) {
@@ -543,7 +538,11 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
             karat: item.karat,
             grams: item.grams.text,
             count: item.count.text,
-            name: item.name.text,
+            // Scrap in a sale is printed «كسر عيار 21» (owner note B1 of
+            // 2026-12-07, ADR 0058 decision 16).
+            name: widget.kind == FinancialKind.sale && item.category == 'scrap'
+                ? 'كسر عيار ${item.karat}'
+                : item.name.text,
             linePricePounds: cashInputValue(item.price.text),
             recordedMilligrams: item.originalMilligrams,
           ),
@@ -775,7 +774,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
           }
           _error = commandSaved
               ? 'حالة العملية غير مؤكدة. تحقق من الحالة قبل المتابعة.'
-              : 'تعذر حفظ طلب الانتظار. راجع أي عملية معلقة وحاول مجدداً.';
+              : 'تعذر حفظ العملية على هذا الجهاز. راجع أي عملية معلقة وحاول مجدداً.';
         });
       }
     } finally {
@@ -833,7 +832,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     final theme = Theme.of(context);
     if (widget.canRead?.call() == false) {
       return Scaffold(
-        appBar: AppBar(title: const Text('تعديل العملية')),
+        appBar: AppBar(title: Text(_title)),
         body: const Center(
           child: Text('لم تعد بيانات العملية متاحة لهذا الحساب.'),
         ),
@@ -887,7 +886,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                       children: [
                         if (widget.practice) ...[
                           const Text(
-                            'مسودة تدريب فقط — لن يُحفظ بيع ولن يتغير النقد أو الذهب.',
+                            'تدريب فقط — لن يُحفظ بيع ولن يتغير النقد أو الذهب.',
                             key: Key('practice-draft-label'),
                           ),
                           const SizedBox(height: 12),
@@ -1459,6 +1458,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
       ),
     ],
     if (widget.kind == FinancialKind.purchase ||
+        widget.kind == FinancialKind.sale ||
         widget.kind == FinancialKind.scrapSale)
       const TradeItemChoice(
         'كسر',
@@ -1629,14 +1629,18 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
         ? _ItemEntry(scrap: category == 'scrap')
         : target ?? _active;
     if (category == 'coin' || category == 'bullion') {
+      // With an item reader the picker reads his items itself each time it
+      // opens and never offers the ready list (owner note A10, ADR 0058).
       final selected = await showTradeNominalPicker(
         context,
         category: category,
-        suggestions: nominalSuggestionsFor(
-          category: category,
-          catalog: _nominalChoices(category),
-          shopItemsOnly: _shopItemsLoaded,
-        ),
+        suggestions: widget.catalog == null
+            ? nominalSuggestionsFor(
+                category: category,
+                catalog: _nominalChoices(category),
+              )
+            : const [],
+        load: widget.catalog == null ? null : () => _readShopNominals(category),
       );
       if (!mounted ||
           selected == null ||
@@ -1660,11 +1664,8 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
           line.name.text = entry.$2.suggestion.label;
           line.count.text = entry.$2.count.wire;
           line.countFromPicker = true;
-          // A suggested weight is written short, as before: «17», «8.5».
-          line.grams.text = entry.$2.milligrams.gramsText.replaceFirst(
-            RegExp(r'\.?0+$'),
-            '',
-          );
+          // Two decimals, as every weight is shown (ADR 0050): «8.00».
+          line.grams.text = gramFieldText(entry.$2.milligrams.value);
           if (entry.$1 > 0) _items.insert(position + entry.$1, line);
           created.add(line);
         }
@@ -1673,11 +1674,9 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
         if (!_fastEntry) _step = 1;
       });
       if (widget.kind == FinancialKind.purchase &&
-          (category == 'coin' || category == 'bullion')) {
-        for (final line in created) {
-          if (!mounted || !_items.contains(line)) continue;
-          await _askPurchaseStockOrScrap(line, category);
-        }
+          (category == 'coin' || category == 'bullion') &&
+          created.isNotEmpty) {
+        await _askPurchaseStockOrScrap(created, category);
       }
     } else {
       setState(() {
@@ -1730,58 +1729,45 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     return 'يزيد مخزون ${item['item_name']} عيار $karat: $weight · ${item['count']} قطعة';
   }
 
+  /// Owner note A9 of 2026-12-07: one sheet for every coin or bar picked
+  /// together, a tick per line, all ticked. A ticked line stays in its stock;
+  /// an unticked one is booked as scrap at its forced karat (ADR 0057
+  /// decision 1). Closing the sheet keeps every line in stock, as «نعم» did.
   Future<void> _askPurchaseStockOrScrap(
-    _ItemEntry line,
+    List<_ItemEntry> lines,
     String originalCategory,
   ) async {
     final stockLabel = originalCategory == 'coin' ? 'الجنيهات' : 'السبائك';
-    final keep = await showModalBottomSheet<bool>(
+    final karat = purchaseScrapKarat(originalCategory);
+    final labels = [
+      for (final line in lines)
+        line.count.text.trim().isEmpty
+            ? line.name.text
+            : '${line.name.text} × ${line.count.text.trim()}',
+    ];
+    final kept = await showModalBottomSheet<List<bool>>(
       context: context,
-      isScrollControlled: false,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppTokens.spaceMd),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'هل تريد إضافتها لمخزون $stockLabel؟',
-                key: const Key('purchase-stock-question'),
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppTokens.spaceMd),
-              FilledButton(
-                key: const Key('purchase-stock-yes'),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('نعم'),
-              ),
-              const SizedBox(height: AppTokens.spaceSm),
-              OutlinedButton(
-                key: const Key('purchase-stock-no'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(
-                  'لا، تُحسب كسر عيار ${purchaseScrapKarat(originalCategory)}',
-                ),
-              ),
-            ],
-          ),
-        ),
+      isScrollControlled: true,
+      builder: (context) => _PurchaseStockSheet(
+        title: 'إضافة إلى مخزون $stockLabel',
+        labels: labels,
+        scrapKarat: karat,
       ),
     );
-    if (!mounted || keep == null || keep || !_items.contains(line)) return;
-    // Owner, 2026-11-30: «السبايك كلها عيار ٢٤» and a coin goes «إجباري في
-    // كسر الـ ٢١». The karat is never asked.
-    final karat = purchaseScrapKarat(originalCategory);
+    if (!mounted || kept == null) return;
     setState(() {
-      line.category = 'scrap';
-      line.karat = karat;
-      line.karatForced = true;
-      line.name.text = 'كسر';
-      line.count.clear();
-      line.countFromPicker = false;
-      line.customName = false;
+      for (final (index, line) in lines.indexed) {
+        if (kept[index] || !_items.contains(line)) continue;
+        // Owner, 2026-11-30: «السبايك كلها عيار ٢٤» and a coin goes «إجباري في
+        // كسر الـ ٢١». The karat is never asked.
+        line.category = 'scrap';
+        line.karat = karat;
+        line.karatForced = true;
+        line.name.text = 'كسر';
+        line.count.clear();
+        line.countFromPicker = false;
+        line.customName = false;
+      }
     });
   }
 
@@ -1794,10 +1780,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
 
   Future<void> _loadCatalogPages() async {
     final gateway = widget.catalog;
-    if (gateway == null) {
-      if (mounted) setState(() => _catalogLoading = false);
-      return;
-    }
+    if (gateway == null) return;
     final generation = ++_catalogGeneration;
     unawaited(_loadProducts(reset: true));
     unawaited(
@@ -1816,14 +1799,10 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
         _shopItemsLoaded = !_nominalFailed;
         _rememberDenoms(denoms, reset: true);
         _rememberCoins(coins, reset: true);
-        _catalogLoading = false;
       });
     } catch (_) {
       if (!mounted || generation != _catalogGeneration) return;
-      setState(() {
-        _catalogLoading = false;
-        _nominalFailed = true;
-      });
+      setState(() => _nominalFailed = true);
     }
   }
 
@@ -1879,7 +1858,6 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     _denoms = reset
         ? List<CatalogDenomination>.of(page.items!)
         : [..._denoms, ...page.items!];
-    _denomCursor = page.nextCursor;
   }
 
   void _rememberCoins(ReadPage<CatalogCoin> page, {required bool reset}) {
@@ -1890,46 +1868,58 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     _coins = reset
         ? List<CatalogCoin>.of(page.items!)
         : [..._coins, ...page.items!];
-    _coinCursor = page.nextCursor;
   }
 
-  Future<void> _moreNominal(String category) async {
-    final gateway = widget.catalog;
-    final cursor = category == 'bullion' ? _denomCursor : _coinCursor;
-    if (gateway == null || cursor == null || _catalogLoading) return;
-    final generation = _catalogGeneration;
-    setState(() => _catalogLoading = true);
-    try {
-      if (category == 'bullion') {
+  /// Reads every page of his bars or coins and keeps them for the form.
+  /// Throws when a page cannot be read, so the picker shows its retry.
+  Future<List<NominalWeightSuggestion>> _readShopNominals(
+    String category,
+  ) async {
+    final gateway = widget.catalog!;
+    if (category == 'bullion') {
+      final items = <CatalogDenomination>[];
+      String? cursor;
+      do {
         final page = await gateway.denominations(
           callerUserId: widget.userId,
           cursor: cursor,
         );
-        if (!mounted || generation != _catalogGeneration) return;
+        if (!page.available) throw const InventoryReadException();
+        items.addAll(page.items!);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      if (mounted) {
         setState(() {
-          _catalogLoading = false;
-          if (page.available) _nominalFailed = false;
-          _rememberDenoms(page, reset: false);
+          _denoms = items;
+          _nominalFailed = false;
+          _shopItemsLoaded = true;
         });
-      } else {
+      }
+    } else {
+      final items = <CatalogCoin>[];
+      String? cursor;
+      do {
         final page = await gateway.coins(
           callerUserId: widget.userId,
           cursor: cursor,
         );
-        if (!mounted || generation != _catalogGeneration) return;
+        if (!page.available) throw const InventoryReadException();
+        items.addAll(page.items!);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      if (mounted) {
         setState(() {
-          _catalogLoading = false;
-          if (page.available) _nominalFailed = false;
-          _rememberCoins(page, reset: false);
+          _coins = items;
+          _nominalFailed = false;
+          _shopItemsLoaded = true;
         });
       }
-    } catch (_) {
-      if (!mounted || generation != _catalogGeneration) return;
-      setState(() {
-        _catalogLoading = false;
-        _nominalFailed = true;
-      });
     }
+    return nominalSuggestionsFor(
+      category: category,
+      catalog: _nominalChoices(category),
+      shopItemsOnly: true,
+    );
   }
 
   List<CatalogNominalChoice> _nominalChoices(String category) {
@@ -2011,7 +2001,6 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
       catalog: _nominalChoices(row.category),
       shopItemsOnly: _shopItemsLoaded,
     );
-    final more = row.category == 'bullion' ? _denomCursor : _coinCursor;
     return [
       const SizedBox(height: 8),
       Text(
@@ -2022,7 +2011,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
       const SizedBox(height: 8),
       OutlinedButton.icon(
         key: Key('trade-nominals-$index'),
-        onPressed: suggestions.isEmpty
+        onPressed: suggestions.isEmpty && widget.catalog == null
             ? null
             : () => _chooseCategory(
                 row.category == 'coin' ? 'جنيهات' : 'سبائك',
@@ -2032,32 +2021,6 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
         icon: const Icon(Icons.checklist_outlined),
         label: const Text('اختيار الأنواع والأعداد'),
       ),
-      if (widget.catalog != null && _nominalFailed)
-        TextButton.icon(
-          key: Key('trade-nominal-retry-$index'),
-          onPressed: _catalogLoading
-              ? null
-              : () {
-                  setState(() {
-                    _catalogLoading = true;
-                    _nominalFailed = false;
-                  });
-                  unawaited(_loadCatalogPages());
-                },
-          icon: const Icon(Icons.refresh),
-          label: const Text('تعذر تحميل الأوزان الاسمية. إعادة المحاولة'),
-        ),
-      if (widget.catalog != null && !_nominalFailed && more != null)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            key: Key('trade-nominal-more-$index'),
-            onPressed: _catalogLoading
-                ? null
-                : () => _moreNominal(row.category),
-            child: const Text('المزيد من الأوزان الاسمية'),
-          ),
-        ),
     ];
   }
 
@@ -2233,6 +2196,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
                     textDirection: TextDirection.ltr,
                     textAlign: TextAlign.right,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [CountInputFormatter()],
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     decoration: ledgerFieldDecoration(context, label: 'العدد')
@@ -2447,7 +2411,7 @@ class _FinancialTradeScreenState extends State<FinancialTradeScreen> {
     AppOutcome(
       title: _outcomeTitle,
       titleKey: const Key('trade-success'),
-      subtitle: 'أكد الخادم الحفظ وتحدّثت الأرصدة.',
+      subtitle: 'تم الحفظ وتحدّثت الأرصدة.',
       figuresKey: const Key('trade-success-weight'),
       figures: [
         OutcomeFigure('الإجمالي', displayPounds(_review!.total.poundsText)),
@@ -2775,3 +2739,84 @@ String _serverCopy(String code) => switch (code) {
 String _poundsText(String wire) => displayPounds(
   (Piastres.parseWire(wire) as Accepted<Piastres>).value.poundsText,
 );
+
+class _PurchaseStockSheet extends StatefulWidget {
+  const _PurchaseStockSheet({
+    required this.title,
+    required this.labels,
+    required this.scrapKarat,
+  });
+
+  final String title;
+  final List<String> labels;
+  final int scrapKarat;
+
+  @override
+  State<_PurchaseStockSheet> createState() => _PurchaseStockSheetState();
+}
+
+class _PurchaseStockSheetState extends State<_PurchaseStockSheet> {
+  late final List<bool> _kept = List<bool>.filled(widget.labels.length, true);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.spaceMd),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.title,
+                key: const Key('purchase-stock-question'),
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppTokens.spaceSm),
+              Text(
+                'ما لا تضع عليه علامة يُحسب كسر عيار ${widget.scrapKarat}.',
+                key: const Key('purchase-stock-scrap-note'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppTokens.spaceSm),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final (index, label) in widget.labels.indexed)
+                      CheckboxListTile(
+                        key: Key('purchase-stock-line-$index'),
+                        value: _kept[index],
+                        title: Text(label),
+                        subtitle: _kept[index]
+                            ? null
+                            : Text('كسر عيار ${widget.scrapKarat}'),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: (value) =>
+                            setState(() => _kept[index] = value ?? false),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTokens.spaceMd),
+              FilledButton(
+                key: const Key('purchase-stock-confirm'),
+                onPressed: () => Navigator.pop(context, List.of(_kept)),
+                child: const Text('تأكيد'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

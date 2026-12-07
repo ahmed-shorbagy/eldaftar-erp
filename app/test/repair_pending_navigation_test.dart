@@ -114,7 +114,7 @@ void main() {
         (await store.read(repair.userId, repair.shopId))!.body,
         pending.body,
       );
-      expect(find.text('متابعة طلب المرمة'), findsOneWidget);
+      expect(find.text('متابعة المرمة'), findsOneWidget);
     },
   );
 

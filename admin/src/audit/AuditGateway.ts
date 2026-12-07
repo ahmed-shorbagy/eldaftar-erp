@@ -8,6 +8,8 @@ export type AuditFamily =
   | 'help'
   | 'announcement'
   | 'broadcast'
+  | 'subscription'
+  | 'shop_account'
 export type AuditFamilyFilter = 'all' | AuditFamily
 
 export type AuditAction =
@@ -28,6 +30,10 @@ export type AuditAction =
   | 'announcement_cleared'
   | 'broadcast_sent'
   | 'broadcast_withdrawn'
+  | 'subscription_dates_changed'
+  | 'shop_account_request_rejected'
+  | 'shop_deleted'
+  | 'shop_reset'
 
 /** Safe summary fields; every field is optional and validated by type. */
 export interface AuditDetails {
@@ -42,6 +48,17 @@ export interface AuditDetails {
   published?: boolean
   reason?: string
   recipientCount?: number
+  startsAt?: string
+  expiresAt?: string
+  previousStartsAt?: string | null
+  previousExpiresAt?: string | null
+  /** Account deletion and reset (ADR 0059). */
+  kind?: 'delete' | 'reset'
+  origin?: 'owner' | 'admin'
+  removedShopName?: string
+  rowsRemoved?: number
+  signInsRemoved?: number
+  mediaObjects?: number
 }
 
 export interface AuditEvent {
@@ -87,7 +104,8 @@ export class AuditError extends Error {
 }
 
 export const auditFamilies: readonly AuditFamily[] = [
-  'codes', 'contact', 'support', 'app_version', 'help', 'announcement', 'broadcast',
+  'codes', 'contact', 'support', 'app_version', 'help', 'announcement', 'broadcast', 'subscription',
+  'shop_account',
 ]
 
 const actionFamily: Record<AuditAction, AuditFamily> = {
@@ -108,6 +126,10 @@ const actionFamily: Record<AuditAction, AuditFamily> = {
   announcement_cleared: 'announcement',
   broadcast_sent: 'broadcast',
   broadcast_withdrawn: 'broadcast',
+  subscription_dates_changed: 'subscription',
+  shop_account_request_rejected: 'shop_account',
+  shop_deleted: 'shop_account',
+  shop_reset: 'shop_account',
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -160,6 +182,35 @@ function parseDetails(value: unknown): AuditDetails {
   if (typeof raw.reason === 'string') details.reason = raw.reason
   if (typeof raw.recipient_count === 'number' && Number.isInteger(raw.recipient_count)) {
     details.recipientCount = raw.recipient_count
+  }
+  for (const [key, field] of [['starts_at', 'startsAt'], ['expires_at', 'expiresAt']] as const) {
+    const value = raw[key]
+    if (typeof value === 'string' && !Number.isNaN(Date.parse(value))) details[field] = value
+  }
+  for (const [key, field] of [
+    ['previous_starts_at', 'previousStartsAt'],
+    ['previous_expires_at', 'previousExpiresAt'],
+  ] as const) {
+    const value = raw[key]
+    if (value === null) details[field] = null
+    else if (typeof value === 'string' && !Number.isNaN(Date.parse(value))) details[field] = value
+  }
+  if (raw.kind === 'delete' || raw.kind === 'reset') details.kind = raw.kind
+  if (raw.origin === 'owner' || raw.origin === 'admin') details.origin = raw.origin
+  if (typeof raw.shop_name === 'string') details.removedShopName = raw.shop_name
+  for (const [key, field] of [
+    ['sign_ins_removed', 'signInsRemoved'],
+    ['media_objects', 'mediaObjects'],
+  ] as const) {
+    const value = raw[key]
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0) details[field] = value
+  }
+  // The rows removed per table, summed; any other shape is left out.
+  if (typeof raw.rows === 'object' && raw.rows !== null && !Array.isArray(raw.rows)) {
+    const counts = Object.values(raw.rows as Record<string, unknown>)
+    if (counts.every((count) => typeof count === 'number' && Number.isInteger(count) && count >= 0)) {
+      details.rowsRemoved = (counts as number[]).reduce((sum, count) => sum + count, 0)
+    }
   }
   return details
 }

@@ -125,7 +125,7 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(
-      find.text('صفحة السجل للقراءة فقط. لا يغيّر عرض السجل أي رصيد أو عملية.'),
+      find.text('صفحة السجل للعرض فقط. لا يغيّر عرض السجل أي رصيد أو عملية.'),
       findsOneWidget,
     );
     expect(
@@ -209,7 +209,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'صفحة السجل للقراءة فقط. لا يغيّر عرض السجل أي رصيد أو عملية.',
+          'صفحة السجل للعرض فقط. لا يغيّر عرض السجل أي رصيد أو عملية.',
         ),
         findsOneWidget,
       );

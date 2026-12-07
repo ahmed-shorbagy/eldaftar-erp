@@ -154,7 +154,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('جارٍ تحميل الأسبوع من الخادم…'), findsOneWidget);
+    expect(find.text('جارٍ تحميل الأسبوع…'), findsOneWidget);
     gateway.session = null;
     release.complete(parseFinancialWeekReport(gateway.week));
     await tester.pumpAndSettle();

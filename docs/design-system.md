@@ -1,5 +1,74 @@
 # ElDafttar UI theme contract
 
+## The owner's notes supplied on 2026-12-07 (M1)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md). No token, palette or shared component changed.
+
+- **Closing grid with weights.** Each item's name stands on its own line; the count row starts with «العدد» and the weight row with «الوزن», in `labelMedium` and `onSurfaceVariant`, in the name column. The weight box shows «جم» as a suffix, so it stays beside a typed weight. With weights off the grid is unchanged.
+- **Bar and coin picker.** While it reads the shop's items: a 20-pixel progress mark and «جارٍ قراءة أصناف المحل…» in `bodyMedium`. When it cannot: the message in the `error` role and an outlined «إعادة المحاولة». In both states «إضافة الاختيارات» is disabled. Items run from the lightest to the heaviest.
+- **Purchase of bars or coins.** One bottom sheet: the title «إضافة إلى مخزون الجنيهات» (or «السبائك»), the note in `bodyMedium`, one checkbox row per line with «كسر عيار N» under an unticked one, and a full-width «تأكيد».
+- Checked from captures in Arabic RTL, light and dark, at a 130 % font: the grid at 320, 390 and 1440 px, the picker at 320 and 1440 px, the sheet at 390 px (`app/test/owner_feedback_2026_12_07_capture_test.dart`). Not seen on a phone.
+
+## The owner's notes supplied on 2026-12-07 (M2)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md), decision 8. No token, palette or shared component changed.
+
+- **The ledger after a failed background read.** The ledger stays as it was, and a warning `AppBanner` (key `ledger-refresh-notice`) sits under the header and above the totals: the title «تعذر تحديث الدفتر», the text «المعروض آخر ما أكده الخادم. تُعاد المحاولة تلقائيًا.» and the action «إعادة المحاولة». It goes away by itself after the first read that succeeds.
+- Checked from captures in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font (`app/test/owner_feedback_2026_12_07_capture_test.dart`). Not seen on a phone.
+
+## The owner's notes supplied on 2026-12-07 (M8, deletion and reset)
+
+From [ADR 0059](adr/0059-account-deletion-and-reset.md). No token, palette or shared component changed.
+
+- **App, «مسح الحساب» and «تصفير الحساب».** Two links in «الحساب والدعم» of «المزيد», for the owner only, before «العودة إلى حساب المتجر» (icons `restart_alt` and `delete_forever_outlined`). Each opens one page, at most `contentMaxWidth` wide: a card «ما الذي يحدث» with what goes and what stays, a checkbox line that must be ticked, then one full-width `FilledButton` in the theme's `error` and `onError` roles, disabled until the tick and while the request is out. After sending, the page is one pending `AppBanner` with the time and «إلغاء الطلب»; a rejection is a warning banner with «السبب: …» above the form; a finished reset is an info banner.
+- **Panel, «طلبات مسح الحسابات وتصفيرها».** A section card at the top of «المشتركون» (16 px radius, `divider` border). Each request is a bordered row: the shop name bold, the kind (a deletion in the `error` colour), the time and the state, then «رفض» (outlined) and «موافقة» (contained `error`, 48 px). They wrap under the text on a phone.
+- **Panel, «مسح الحساب وتصفيره».** The last section of a shop's page, in the same card: «تصفير الحساب» (outlined `error`) and «مسح الحساب» (contained `error`).
+- **The password dialog.** Title «مسح حساب «…»» or «تصفير حساب «…»», the text of what goes, one password field with its help line, the outcome alert, then «إلغاء» (outlined) and the action (contained `error`). It opens over the shop's page, so its paper takes a `divider` border to show its edge on the dark card. The reject dialog is built the same way, with a reason field.
+- Checked in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font: the app pages from captures (`app/test/owner_feedback_2026_12_07_capture_test.dart`, `m8-*`), the panel in the browser pane through `admin/harness/m7-admin-2026-12-07/`. Not seen by the owner.
+
+## The owner's notes supplied on 2026-12-07 (M7, admin panel)
+
+From [ADR 0060](adr/0060-admin-dates-email-places.md). No token, palette or shared component changed.
+
+- **«مدة الاشتراك»** on a shop's page: a section card like «الهاتف والبريد والموقع» (16 px radius, `divider` border, `background.paper`). Closed, one outlined button. Open, the intro, two outlined date fields side by side from `sm` and stacked below it (start on the right), the reason field with its help line, then «حفظ التاريخين» (contained, 48 px) and «إلغاء» (text). Field errors and the outcome are MUI alerts; success uses `role="status"`.
+- **The email** sits on its own line under its label, left to right and right-aligned, wrapping anywhere, so an address never breaks beside the label.
+- **«المتاجر حسب المكان»** on the overview: the section title and hint as the other overview sections, «كل المتاجر: N», then two cards (`cardRadius`, `divider` border) side by side from `md`: a list per card, the name at the start, the count bold and tabular at the end, a divider under each row, «غير محدد» last.
+- Checked in the browser pane through `admin/harness/m7-admin-2026-12-07/` at 320 and 390 px with a 130 % font and at 1440 px, light and dark. Not seen by the owner.
+
+## The owner's notes supplied on 2026-12-07 (M6)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md), decision 19. No token, palette or shared component changed.
+
+- **«سجل العمليات».** Each card's second line, under the title and `spaceSm` below it, is the server's detail in `bodyMedium`, weight 600, theme text colour, wrapping freely. An entry with no detail has no line and no gap. The rest of the card is unchanged.
+- Checked from captures in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font (`m6-audit-detail-*`). Not seen on a phone.
+
+## The owner's notes supplied on 2026-12-07 (M5)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md), decision 18. No token, palette or shared component changed.
+
+- **Invoice PDF.** No «إجمالي الوزن» box: the payment box spans the width under the lines. No copy line under the contacts. A short item name with digits is set word by word so its spaces print.
+- **«نص رسالة الفاتورة».** Under the editor, «إدراج حقل» (`titleSmall`) with two tonal buttons, «اسم العميل» and «اسم المحل», each with a plus icon, then the collapsed «حقول أخرى». In the editor a field is drawn bold on `secondaryContainer` with `onSecondaryContainer` text; the characters are the text's own, so the caret and selection are unchanged. 12 px above the editor so its label clears the saved-time line.
+- Checked from captures in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font (`m5-message-page-*`), and the three invoice styles rasterized at 1080 px wide (`m5-invoice-*`). Not seen on a phone.
+
+## The owner's notes supplied on 2026-12-07 (M4)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md), decisions 16 and 17. No token, palette or shared component changed.
+
+- **«كسر» in a sale.** One more `TradeChoiceTile` in the sale's grid, with the scrap glyph the purchase already uses. Its line has the weight and karat boxes and no count box.
+- **Scrap into his bars and coins.** «سبائك» and «جنيهات» open the existing nominal picker (sheet on a phone, dialog from the wide breakpoint). Back on the page, one `ListTile` per chosen item, «الاسم × العدد» with the weight at the end, a `Divider`, «ينقص الكسر» in `titleSmall`, «يتبقى من الكسر بعد التحويل», and a text button «تغيير الأصناف أو العدد». The typed weight and count boxes are not shown for these two. The review card adds «يتبقى من الكسر» and one line per item.
+- Checked from captures in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font (`m4-*`). Not seen on a phone.
+
+## The owner's notes supplied on 2026-12-07 (M3)
+
+From [ADR 0058](adr/0058-owner-feedback-2026-12-07.md), decisions 10 to 15. No token, palette or shared component changed.
+
+- **«تقفيل اليومية».** The bottom bar holds two buttons side by side: the filled «مراجعة العد» (then «تأكيد التقفيل») and the outlined «تخطي وتقفيل اليوم», which asks first in an `AlertDialog`. While the shop's items are read, a 20-pixel progress mark; when they cannot be read, a warning `AppBanner` with «إعادة المحاولة», and review is disabled.
+- **Bars and coins by item.** In the count grid each bar or coin item is one row with its name only and a count box, no weight box and no «· عيار». A second grid for karats 22 and 14 appears under the switch «يوجد عيار 14 و22» (a `SwitchListTile`, off by default).
+- **Accepted differences.** After review, one line per weight typed beside the book figure («كتبت … والدفتر … جرام»), in the review card.
+- **«عدّ الموظفين».** A titled section after the page's intro: one `CheckboxListTile` per employee (with a note under the name for an expired, cancelled or closed form), a `ListTile` with «إلغاء النموذج» for a live form and with «مراجعة عدّه» for a count in review, a tonal «إرسال نموذج العد», and one `AppBanner` for the result.
+- **The employee's form.** On his ledger, an info `AppBanner` «صاحب المحل أرسل لك نموذج عدّ التقفيل» with «فتح نموذج العد». The form page shows names and empty boxes only, with the scrap boxes per karat, and a full-width «إرسال العد» that asks first.
+- Checked from captures in Arabic RTL, light and dark, at 320, 390 and 1440 px and a 130 % font (`app/test/owner_feedback_2026_12_07_capture_test.dart`, `m3-*`). Not seen on a phone.
+
 ## The owner's notes of 2026-11-30
 
 From [ADR 0057](adr/0057-owner-feedback-2026-11-30.md). No token, palette or shared component changed.

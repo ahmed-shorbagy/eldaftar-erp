@@ -192,7 +192,7 @@ class _TraderScreenState extends State<TraderScreen> {
       try {
         day = await _readDay();
       } catch (_) {
-        message = 'تعذر قراءة يوم العمل. لم يُرسل أمر.';
+        message = 'تعذر قراءة يوم العمل. لم يُرسل شيء.';
         error = true;
       }
       try {
@@ -229,7 +229,9 @@ class _TraderScreenState extends State<TraderScreen> {
         _nextCursor = cursor;
         _message =
             message ??
-            (widget.readOnly ? 'الاشتراك منتهٍ. بيانات التجار للقراءة.' : null);
+            (widget.readOnly
+                ? 'الاشتراك منتهٍ. بيانات التجار للعرض فقط.'
+                : null);
         _messageError = error || widget.readOnly;
         if (_detail != null &&
             traders.every((item) => item.id != _detail!.id)) {
@@ -458,7 +460,7 @@ class _TraderScreenState extends State<TraderScreen> {
     ];
     if (rows.isEmpty) {
       setState(() {
-        _message = 'لا يوجد مستحق ذهبي مفتوح لهذا التاجر في هذه القراءة.';
+        _message = 'لا يوجد مستحق ذهبي مفتوح لهذا التاجر في البيانات المعروضة.';
         _messageError = true;
       });
       return;
@@ -946,7 +948,7 @@ class _TraderScreenState extends State<TraderScreen> {
             ),
           Text(
             _activityCursor == null
-                ? 'النشاط المحمّل ${_activity.length} حركة. لا يوجد مؤشر لصفحة أقدم، وهذا ليس ادّعاءً بأن السجلات التاريخية خارج الصفحة صُفّرت.'
+                ? 'النشاط المعروض ${_activity.length} حركة، وهي كل الحركات المسجلة.'
                 : 'النشاط المعروض أحدث ${_activity.length} حركة فقط. توجد حركات أقدم ولم يكتمل الكشف.',
             key: const Key('trader-activity-range'),
           ),
@@ -965,14 +967,14 @@ class _TraderScreenState extends State<TraderScreen> {
               onPressed: () => _olderActivity(detail.id),
               child: const Text('حركات أقدم'),
             ),
-          const Text('التزامات مربوطة بمعرّف التاجر'),
+          const Text('التزامات هذا التاجر'),
           if (_obligationsMissing)
             const Text('قائمة الالتزامات غير متاحة في هذا الاتصال.')
           else ...[
             Text(
               _obligationCursor == null
-                  ? 'الالتزامات المعروضة ${_obligations.length}. لا يوجد مؤشر لصف أقدم.'
-                  : 'الالتزامات المعروضة ${_obligations.length}. توجد صفوف أقدم.',
+                  ? 'الالتزامات المعروضة ${_obligations.length}، وهي كل القائمة.'
+                  : 'الالتزامات المعروضة ${_obligations.length}. توجد أقدم منها لم تُعرض.',
             ),
             for (final item in _obligations)
               ListTile(

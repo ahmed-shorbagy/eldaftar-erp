@@ -346,7 +346,7 @@ class _WeeklyReportsScreenState extends State<WeeklyReportsScreen>
                   if (_loading) ...[
                     const SizedBox(height: 16),
                     const LinearProgressIndicator(),
-                    const Text('جارٍ تحميل الأسبوع من الخادم…'),
+                    const Text('جارٍ تحميل الأسبوع…'),
                   ] else if (_error != null) ...[
                     Text(_error!),
                     FilledButton(

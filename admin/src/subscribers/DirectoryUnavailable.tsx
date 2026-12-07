@@ -17,7 +17,7 @@ export function DirectoryUnavailable() {
         تعذّر فتح دليل المشتركين
       </Typography>
       <Typography sx={{ lineHeight: 1.6 }}>
-        عميل الإدارة غير جاهز. أعد تحميل الصفحة.
+        لوحة الإدارة غير جاهزة. أعد تحميل الصفحة.
       </Typography>
     </Box>
   )

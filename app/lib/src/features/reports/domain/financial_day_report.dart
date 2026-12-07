@@ -144,5 +144,5 @@ const reportSummaryLabels = <String, String>{
   'expense_count': 'عدد المصروفات',
   'return_count': 'عدد المرتجعات',
   'operation_count': 'عدد العمليات الحالية',
-  'audit_row_count': 'عدد صفوف السجل الكامل',
+  'audit_row_count': 'عدد سطور السجل الكامل',
 };

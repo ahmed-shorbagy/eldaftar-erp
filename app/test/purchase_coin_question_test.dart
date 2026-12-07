@@ -59,7 +59,10 @@ void main() {
         .widget<TextField>(find.byKey(const Key('trade-grams-0')))
         .controller!
         .text;
-    expect(find.text('لا، تُحسب كسر عيار 21'), findsOneWidget);
+    expect(
+      find.text('ما لا تضع عليه علامة يُحسب كسر عيار 21.'),
+      findsOneWidget,
+    );
     await bookPurchaseAsScrap(tester);
     expect(find.text('اختر عيار الكسر'), findsNothing);
     expect(find.byKey(const Key('purchase-scrap-karat-21')), findsNothing);
@@ -94,7 +97,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nominal-apply')));
     await tester.pumpAndSettle();
-    expect(find.text('لا، تُحسب كسر عيار 24'), findsOneWidget);
+    expect(
+      find.text('ما لا تضع عليه علامة يُحسب كسر عيار 24.'),
+      findsOneWidget,
+    );
     await bookPurchaseAsScrap(tester);
     expect(find.text('اختر عيار الكسر'), findsNothing);
     // «إجباري كسر عيار ٢٤»: the karat of this line cannot be changed.
@@ -118,6 +124,80 @@ void main() {
     expect(line['karat'], 24);
     expect(line['item_name'], 'كسر');
     expect(line['count'], isNull);
+  });
+
+  // Owner note A9 of 2026-12-07: «تظهرلي رسالة واحدة وأعمل تشيك ده عاوز يتضاف
+  // ولا لأ». Three coins bought together are asked about in one sheet.
+  testWidgets('three coins show one sheet and each tick decides its line', (
+    tester,
+  ) async {
+    final gateway = Batch2TradeGateway();
+    await pumpTradeScreen(
+      tester,
+      gateway: gateway,
+      statusGateway: gateway,
+      kind: FinancialKind.purchase,
+    );
+    await chooseTradeItem(tester, 'جنيهات');
+    for (final index in const [0, 1, 2]) {
+      await tester.tap(find.byKey(Key('nominal-select-$index')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const Key('nominal-apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('purchase-stock-question')), findsOneWidget);
+    expect(find.text('إضافة إلى مخزون الجنيهات'), findsOneWidget);
+    expect(find.textContaining('كسر عيار 21'), findsWidgets);
+    final ticks = find.byType(CheckboxListTile);
+    expect(ticks, findsNWidgets(3));
+    for (final tile in tester.widgetList<CheckboxListTile>(ticks)) {
+      expect(tile.value, isTrue);
+    }
+    final third = tester.widget<CheckboxListTile>(
+      find.byKey(const Key('purchase-stock-line-2')),
+    );
+    final thirdName = (third.title! as Text).data!;
+    expect(thirdName, contains('×'));
+    await tester.tap(find.byKey(const Key('purchase-stock-line-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('purchase-stock-confirm')));
+    await tester.pumpAndSettle();
+    // One sheet only: nothing is asked again.
+    expect(find.byKey(const Key('purchase-stock-question')), findsNothing);
+
+    await enterTradeField(tester, const Key('trade-tender-amount-0'), '7000');
+    await reviewTrade(tester);
+    await tester.tap(find.byKey(const Key('trade-confirm')));
+    await tester.pumpAndSettle();
+    final lines = [
+      for (final line in gateway.payloads.single['items'] as List)
+        line as Map<String, Object?>,
+    ];
+    expect(lines.map((line) => line['category']), ['coin', 'coin', 'scrap']);
+    expect(lines.last['karat'], 21);
+    expect(lines.last['item_name'], 'كسر');
+    expect(lines.last['count'], isNull);
+  });
+
+  testWidgets('a single bar is still asked once, in the same sheet', (
+    tester,
+  ) async {
+    final gateway = Batch2TradeGateway();
+    await pumpTradeScreen(
+      tester,
+      gateway: gateway,
+      statusGateway: gateway,
+      kind: FinancialKind.purchase,
+    );
+    await chooseTradeItem(tester, 'سبائك');
+    await tester.tap(find.byKey(const Key('nominal-select-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nominal-apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('إضافة إلى مخزون السبائك'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    expect(find.byKey(const Key('purchase-stock-confirm')), findsOneWidget);
   });
 
   testWidgets('sale never asks the stock-or-scrap question', (tester) async {

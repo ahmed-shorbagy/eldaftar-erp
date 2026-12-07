@@ -43,7 +43,7 @@ export function AdminAuthScreen({
   }
 
   const message = status === 'checking'
-    ? 'جارٍ التحقق من الجلسة…'
+    ? 'جارٍ التحقق من تسجيل الدخول…'
     : status === 'unavailable'
       ? 'خدمة الإدارة غير متاحة الآن. حاول مجددًا.'
       : status === 'denied'

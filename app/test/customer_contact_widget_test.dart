@@ -83,7 +83,7 @@ void main() {
         'whatsapp://send?phone=33123456789',
       );
       expect(g.sent, isEmpty);
-      expect(find.textContaining('لم يُؤكد إرسال أي رسالة'), findsOneWidget);
+      expect(find.textContaining('لم يتأكد إرسال أي رسالة'), findsOneWidget);
     },
   );
   testWidgets(
@@ -411,7 +411,7 @@ void main() {
     await t.pumpAndSettle();
     expect(store.stored, same(pending));
     expect(g.sent, isEmpty);
-    expect(find.textContaining('طلب محفوظ في قسم آخر'), findsOneWidget);
+    expect(find.textContaining('لم يتأكد حفظها في قسم آخر'), findsOneWidget);
   });
   for (final draft in ['edit', 'note']) {
     testWidgets('$draft is preserved and blocked after contact feature sync', (
@@ -442,7 +442,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       expect(t.widget<EditableText>(editable).controller.text, 'مسودة محفوظة');
-      expect(find.textContaining('لم تُحفظ المسودة'), findsOneWidget);
+      expect(find.textContaining('لم تُحفظ التعديلات'), findsOneWidget);
       expect(g.sent, isEmpty);
       expect(l.destinations, isEmpty);
     });

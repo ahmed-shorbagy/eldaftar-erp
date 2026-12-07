@@ -33,10 +33,10 @@ String customerError(String? code) => switch (code) {
   'stale_number' => 'تغيّر رقم الهاتف. افتح الملف وأعد اختيار الرقم.',
   'duplicate_link' => 'العملية مرتبطة بعميل بالفعل.',
   'customer_archived' => 'استعد الملف قبل ربط عملية جديدة.',
-  'other_pending' => 'يوجد طلب آخر بانتظار التأكيد.',
+  'other_pending' => 'توجد عملية أخرى بانتظار التأكيد.',
   'storage' =>
-    'تعذر تحديث الطلب المحفوظ على الجهاز؛ أعد التحقق قبل أي تغيير جديد.',
-  'shop_not_active' => 'انتهى الاشتراك؛ الملفات متاحة للقراءة فقط.',
+    'تعذر تحديث ما حُفظ على هذا الجهاز؛ أعد التحقق قبل أي تغيير جديد.',
+  'shop_not_active' => 'انتهى الاشتراك؛ الملفات للعرض فقط.',
   'forbidden' ||
   'session_expired' ||
   'unauthenticated' => 'انتهى الوصول. سجّل الدخول مرة أخرى.',
@@ -44,7 +44,7 @@ String customerError(String? code) => switch (code) {
   'not_found' => 'هذا الملف غير متاح.',
   'read_failed' =>
     'تعذر تحديث ملف العميل وإحصائياته. البيانات المعروضة قد تكون قديمة؛ أعد المحاولة.',
-  _ => 'تعذر إتمام الطلب. تحقق من الاتصال وأعد المحاولة.',
+  _ => 'تعذر إتمام العملية. تحقق من الاتصال وأعد المحاولة.',
 };
 String customerDate(String value) => shopDateTime(value);
 const _events = {
@@ -929,7 +929,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
             CustomerContactAction.dialer =>
               'تم فتح واجهة الاتصال. ابدأ المكالمة أو أكدها من هناك.',
             CustomerContactAction.whatsapp =>
-              'تم تسليم طلب فتح محادثة واتساب. لم يُؤكد إرسال أي رسالة.',
+              'تم تحويلك إلى واتساب. لم يتأكد إرسال أي رسالة.',
             CustomerContactAction.whatsappLink =>
               'تم فتح رابط محادثة واتساب خارجيًا؛ قد يظهر في المتصفح. لم يُؤكد إرسال أي رسالة.',
           },
@@ -939,15 +939,15 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 : action == CustomerContactAction.whatsappLink
                 ? 'لا توجد جهة متاحة لفتح رابط المحادثة على هذا الجهاز.'
                 : 'جهة واتساب غير متاحة. يمكنك اختيار فتح رابط المحادثة خارجيًا.',
-          ContactHandoff.cancelled => 'أُلغي طلب الفتح قبل تسليمه.',
+          ContactHandoff.cancelled => 'أُلغي الفتح.',
           ContactHandoff.denied =>
-            'رفض النظام فتح جهة الاتصال. راجع إعدادات الجهاز.',
+            'رفض الهاتف فتح جهة الاتصال. راجع إعدادات الهاتف.',
           ContactHandoff.permanentlyDenied =>
-            'منع النظام فتح جهة الاتصال. راجع الأذونات في إعدادات الجهاز.',
+            'منع الهاتف فتح جهة الاتصال. راجع الأذونات في إعدادات الهاتف.',
           ContactHandoff.changed =>
             'تغيّر الملف؛ أعد تجهيز الأرقام وراجع اختيارك.',
           ContactHandoff.stale => 'تغيّر الوصول؛ أعد تجهيز الأرقام قبل الفتح.',
-          ContactHandoff.busy => 'طلب فتح آخر قيد التجهيز.',
+          ContactHandoff.busy => 'جارٍ فتح جهة اتصال أخرى.',
           ContactHandoff.failed =>
             'تعذر فتح جهة الاتصال. يمكنك إعادة المحاولة.',
         };
@@ -1873,7 +1873,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   Text(
                     _accessLost
                         ? 'انتهى الوصول إلى المحل؛ سجّل الدخول مرة أخرى.'
-                        : 'انتهى الاشتراك؛ ملفات العملاء للقراءة فقط.',
+                        : 'انتهى الاشتراك؛ ملفات العملاء للعرض فقط.',
                   ),
                 if (_pending != null)
                   Card(
@@ -1882,7 +1882,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       child: Column(
                         children: [
                           const Text(
-                            'طلب محفوظ بانتظار التحقق من الخادم. لا تنشئ طلبًا آخر.',
+                            'تغيير محفوظ على هذا الجهاز بانتظار تأكيد الحفظ. لا تكرره.',
                             key: Key('customer-pending'),
                           ),
                           _action(
@@ -1896,11 +1896,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   ),
                 if (_foreign)
                   const Text(
-                    'يوجد طلب محفوظ في قسم آخر. افتح القسم المختص للتحقق منه.',
+                    'توجد عملية لم يتأكد حفظها في قسم آخر. افتح ذلك القسم لإكمالها.',
                   ),
                 if (_stale)
                   const Text(
-                    'تغيّر الملف أثناء المراجعة. ارجع إلى التفاصيل ثم أعد المراجعة؛ لم تُحفظ المسودة.',
+                    'تغيّر الملف أثناء المراجعة. ارجع إلى التفاصيل ثم أعد المراجعة؛ لم تُحفظ التعديلات.',
                   ),
                 if (_error != null)
                   Semantics(

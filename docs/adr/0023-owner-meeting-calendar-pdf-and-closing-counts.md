@@ -24,6 +24,8 @@ The close remains atomic, shop/day locked, version checked and idempotent. It re
 
 ## Temporary staff scope
 
+Amended 2026-12-07 by [ADR 0058](0058-owner-feedback-2026-12-07.md) decision 15 (plan decision 4 and question 4, answered by the developer): the owner, or a partner holding «تقفيل اليومية», may also give a regular employee of the shop one day's count. It uses its own task table and the same limits (four hours, one open day, ended by submission, revocation or the day closing, names only and no balance). Unlike the tasks below, a count that matches within the tolerance closes the day on the server, recording the employee as counter and the giver of the task as authoriser; one that does not goes to the owner for review. The accounts of «فريق عد التقفيل» below are unchanged and still submit for review.
+
 There is still exactly one owner per shop and one shop per owner. Staff identities are separate Supabase Auth phone/password accounts, outside `shop_memberships`. The owner creates them from «المزيد ← فريق عد التقفيل»; no invitation or message is sent. There is no general employee role, shop membership or arbitrary permission grant.
 
 The authenticated Edge Function verifies the caller through Auth, reserves one stable user ID with an owner-authorized RPC, creates only that Auth identity using server credentials, then finalizes the binding through a service-only RPC. A private PBKDF2 retry verifier permits unknown-outcome recovery without storing plaintext passwords in a client queue or database command. The client persists creation metadata and key only, and asks for the original password again when creation must resume.

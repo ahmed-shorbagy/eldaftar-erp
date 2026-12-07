@@ -78,6 +78,14 @@ class DailyLedgerController extends ChangeNotifier {
   bool _applyShopActive(bool value) {
     if (_disposed || _shopIsActive == value) return false;
     _shopIsActive = value;
+    if (value &&
+        (phase == LedgerPhase.accessDenied || phase == LedgerPhase.failed)) {
+      // Found in M0 (lead of note B6): a read refused before the shop's code
+      // took effect left the page on «بيانات المحل غير متاحة» until a restart.
+      scheduleMicrotask(() {
+        if (!_disposed) unawaited(refresh());
+      });
+    }
     if (!value) {
       if (phase == LedgerPhase.notOpened) {
         _held = true;
@@ -99,6 +107,19 @@ class DailyLedgerController extends ChangeNotifier {
   String? message;
   DailyLedgerView? ledger;
 
+  /// Set while the ledger on screen is the last one the server confirmed and
+  /// a later read failed (owner note A3 of 2026-12-07). The ledger stays; the
+  /// controller reads again by itself.
+  String? refreshNotice;
+  Timer? _retryTimer;
+  int _retryStep = 0;
+  static const _retryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
   bool get readOnly =>
       !_shopIsActive ||
       ledger?.entitlementStatus == 'expired' ||
@@ -112,13 +133,52 @@ class DailyLedgerController extends ChangeNotifier {
     _flow.open(userId: userId, shopId: shopId, writesAllowed: _writesAllowed),
   );
 
-  Future<void> refresh() => _applyFuture(
-    _flow.refresh(
+  Future<void> refresh() async {
+    final shown = phase == LedgerPhase.confirmed && ledger?.isConfirmed == true
+        ? ledger
+        : null;
+    final result = await _flow.refresh(
       userId: userId,
       shopId: shopId,
       writesAllowed: _writesAllowed,
-    ),
-  );
+    );
+    if (_disposed) return;
+    if (shown != null && identical(ledger, shown) && _keepsLedger(result)) {
+      _holdLedger();
+      return;
+    }
+    _apply(result);
+  }
+
+  /// A failed read that is not a refusal of access (a dropped connection, a
+  /// 401 «JWT expired», a token renewed while the read was in flight) keeps
+  /// the ledger already on screen. A refusal still takes it off.
+  static bool _keepsLedger(OpeningFlow result) => switch (result) {
+    OpeningFailed(:final code) => !openingAccessDenied(code),
+    OpeningStorageFailed() => true,
+    _ => false,
+  };
+
+  void _holdLedger() {
+    refreshNotice = 'المعروض آخر ما تم حفظه. تُعاد المحاولة تلقائيًا.';
+    _retryTimer?.cancel();
+    final delay =
+        _retryDelays[_retryStep < _retryDelays.length
+            ? _retryStep
+            : _retryDelays.length - 1];
+    _retryStep++;
+    _retryTimer = Timer(delay, () {
+      if (!_disposed) unawaited(refresh());
+    });
+    notifyListeners();
+  }
+
+  void _clearRefreshNotice() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryStep = 0;
+    refreshNotice = null;
+  }
 
   /// The owner's retry after an opening attempt failed.
   Future<void> retryOpen() async {
@@ -163,6 +223,7 @@ class DailyLedgerController extends ChangeNotifier {
 
   void _apply(OpeningFlow result) {
     if (_disposed) return;
+    if (result is! OpeningIgnored) _clearRefreshNotice();
     switch (result) {
       case OpeningIgnored():
         notifyListeners();
@@ -236,6 +297,7 @@ class DailyLedgerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retryTimer?.cancel();
     super.dispose();
   }
 }

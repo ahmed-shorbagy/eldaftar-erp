@@ -23,7 +23,8 @@ abstract final class ShopImageCopy {
   static const tooLarge = 'حجم الصورة أكبر من الحد المسموح.';
   static const unavailable = 'تعذّر حفظ لوجو المحل. أعد المحاولة.';
   static const loadFailed = 'تعذّر تحميل لوجو المحل. اختر اللوجو مجدداً لحفظه.';
-  static const unauthorized = 'انتهت الجلسة. سجّل الدخول ثم أعد المحاولة.';
+  static const unauthorized =
+      'انتهى تسجيل الدخول. سجّل الدخول ثم أعد المحاولة.';
 
   static String messageFor(ShopImageFailure failure) => switch (failure) {
     ShopImageFailure.rejected => rejected,

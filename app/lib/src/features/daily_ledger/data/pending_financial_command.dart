@@ -200,9 +200,10 @@ final class PendingFinancialCommands implements FinancialCommandLocker {
       return payload is Map && payload['kind'] == kind;
     }
     if (kind == 'close_day') {
+      // `p_close` is the close of 2026-12-07 (ADR 0058), `p_counts` the older.
       return body['p_day_id'] is String &&
           body['p_expected_version'] is int &&
-          body['p_counts'] is Map;
+          (body['p_counts'] is Map || body['p_close'] is Map);
     }
     if (kind == 'purchase_settlement') {
       return body['p_purchase_operation_id'] is String &&
@@ -219,6 +220,25 @@ final class PendingFinancialCommands implements FinancialCommandLocker {
     }
     if (kind == 'scrap_to_stock') {
       final payload = body['p_payload'];
+      if (payload is Map && payload['version'] == 2) {
+        final lines = payload['lines'];
+        return body.length == 2 &&
+            payload['kind'] == 'scrap_to_stock' &&
+            (payload['category'] == 'bullion' ||
+                payload['category'] == 'coin') &&
+            payload['karat'] is int &&
+            payload['expected_day_id'] is String &&
+            payload['expected_day_version'] is String &&
+            lines is List &&
+            lines.isNotEmpty &&
+            lines.every(
+              (line) =>
+                  line is Map &&
+                  line['item_id'] is String &&
+                  line['count'] is String &&
+                  line['milligrams'] is String,
+            );
+      }
       return body.length == 2 &&
           payload is Map &&
           payload['kind'] == 'scrap_to_stock' &&

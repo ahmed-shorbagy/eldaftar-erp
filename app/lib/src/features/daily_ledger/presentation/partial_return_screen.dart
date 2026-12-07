@@ -3,6 +3,7 @@ import '../../../theme/gram_input.dart';
 import '../../../theme/keyboard_dismiss.dart';
 import 'package:flutter/material.dart';
 
+import '../../inventory/application/inventory_gateway.dart';
 import '../application/financial_gateway.dart';
 import '../application/idempotency_key.dart';
 import '../application/opening_gateway.dart';
@@ -123,19 +124,21 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
                 _bounds?.operationId) {
           _blocked = true;
           _message =
-              'عملية مالية أخرى بانتظار تأكيد الخادم. ارجع إلى الدفتر للتحقق.';
+              'عملية مالية أخرى بانتظار تأكيد الحفظ. ارجع إلى الدفتر للتحقق.';
           return;
         }
         _key = existing.key;
         _unknown = true;
-        _message = 'طلب محفوظ. تحقق من حالته قبل إعادة الإرسال.';
+        _message =
+            'توجد عملية لم يتأكد حفظها. تحقق من حالتها قبل إعادة الإرسال.';
       });
     } catch (_) {
       if (mounted) {
         setState(() {
           _restoring = false;
           _blocked = true;
-          _message = 'تعذر قراءة الطلب المحفوظ. ارجع إلى الدفتر وأعد التحقق.';
+          _message =
+              'تعذر قراءة العملية المحفوظة على هذا الجهاز. ارجع إلى الدفتر وأعد التحقق.';
         });
       }
     }
@@ -405,6 +408,9 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
           statusGateway: widget.statusGateway,
           userId: widget.userId,
           shopId: widget.shopId,
+          catalog: widget.dayGateway is InventoryGateway
+              ? widget.dayGateway as InventoryGateway
+              : null,
           exchangeReturnPayload: _payload(review),
           exchangeReturnReview: review,
         ),
@@ -422,7 +428,7 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
     setState(() {
       _busy = true;
       _key = key;
-      _message = 'بانتظار تأكيد الخادم';
+      _message = 'بانتظار تأكيد الحفظ';
     });
     try {
       await _pending.save(
@@ -447,7 +453,7 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
       if (!saved) {
         setState(() {
           _key = null;
-          _message = 'تعذر حفظ طلب المرتجع.';
+          _message = 'تعذر حفظ المرتجع.';
         });
         return;
       }
@@ -494,7 +500,7 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
       setState(() {
         _unknown = true;
         _message = status is StatusAbsent
-            ? 'لم يؤكد الخادم المرتجع. أعد المحاولة بالمفتاح نفسه.'
+            ? 'لم يتأكد حفظ المرتجع. أعد المحاولة دون تغيير البيانات.'
             : 'حالة المرتجع غير معروفة. أعد التحقق.';
       });
     } catch (_) {
@@ -568,7 +574,7 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
                     if (!widget.writesEnabled) ...[
                       const SizedBox(height: 12),
                       Text(
-                        'الاشتراك منتهٍ. العرض للقراءة فقط.',
+                        'الاشتراك منتهٍ. التطبيق للعرض فقط.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.error,
                         ),
@@ -874,7 +880,7 @@ class _PartialReturnScreenState extends State<PartialReturnScreen> {
                         : _submit,
                     child: Text(
                       _busy
-                          ? 'بانتظار تأكيد الخادم'
+                          ? 'بانتظار تأكيد الحفظ'
                           : _unknown
                           ? 'التحقق من الحالة'
                           : review == null

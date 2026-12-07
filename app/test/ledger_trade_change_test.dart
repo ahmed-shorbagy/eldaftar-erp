@@ -195,7 +195,7 @@ void main() {
           seen.add(Map<String, Object?>.from(jsonDecode(request.body) as Map));
           return http.Response(
             jsonEncode(
-              request.url.path.endsWith('review_ledger_trade_change_v1')
+              request.url.path.endsWith('review_ledger_trade_change_v2')
                   ? reviewJson()
                   : {
                       'ok': true,

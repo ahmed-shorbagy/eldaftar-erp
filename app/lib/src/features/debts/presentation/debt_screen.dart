@@ -29,6 +29,7 @@ import 'debt_statement_screen.dart';
 import '../application/debt_due_contract.dart';
 import '../application/debt_due_gateway.dart';
 import 'debt_due_screen.dart';
+import '../../../theme/count_input.dart';
 
 class DebtScreen extends StatefulWidget {
   const DebtScreen({
@@ -294,7 +295,7 @@ class _DebtScreenState extends State<DebtScreen> {
         _backendReady = false;
         _error = error is DebtReadException
             ? debtFailureText(error.code ?? 'read')
-            : 'تعذر تحميل البيانات أو الطلب المحفوظ. أعد التحميل قبل أي تغيير.';
+            : 'تعذر تحميل البيانات أو ما حُفظ على هذا الجهاز. أعد التحميل قبل أي تغيير.';
       });
     }
   }
@@ -641,12 +642,12 @@ class _DebtScreenState extends State<DebtScreen> {
               children: [
                 if (_readOnly)
                   Text(
-                    'الحساب للقراءة فقط. يمكن عرض النوتة دون تسجيل أو سداد.',
+                    'الحساب للعرض فقط. يمكن عرض النوتة دون تسجيل أو سداد.',
                     style: theme.textTheme.bodyMedium,
                   ),
                 if (_foreignPending != null)
                   const Text(
-                    'يوجد طلب آخر بانتظار التأكيد. عد إلى الدفتر لمتابعته.',
+                    'توجد عملية أخرى بانتظار التأكيد. عد إلى الدفتر لإكمالها.',
                     key: Key('debt-other-pending'),
                   ),
                 if (_foreignPending?.kind == debtDueKind &&
@@ -1326,6 +1327,7 @@ class _DebtScreenState extends State<DebtScreen> {
                   controller: _lotCounts[lot.id],
                   decoration: const InputDecoration(labelText: 'العدد'),
                   keyboardType: TextInputType.number,
+                  inputFormatters: const [CountInputFormatter()],
                 ),
             ],
           ],
@@ -1371,6 +1373,7 @@ class _DebtScreenState extends State<DebtScreen> {
           controller: _count,
           decoration: const InputDecoration(labelText: 'العدد'),
           keyboardType: TextInputType.number,
+          inputFormatters: const [CountInputFormatter()],
         ),
     ];
   }
@@ -1391,7 +1394,7 @@ class _DebtScreenState extends State<DebtScreen> {
       Text(
         none
             ? 'سداد بلا قيد. لا يتحرك النقد أو الذهب أو الأمانة أو المخزون القابل للبيع. يُسجل الاختيار والسبب.'
-            : 'راجع الأثر قبل التأكيد. لن يُحفظ السداد قبل رد الخادم.',
+            : 'راجع الأثر قبل التأكيد. لن يُحفظ السداد قبل التأكيد.',
       ),
       Text('السبب: ${settlement.reason}'),
       Text(
@@ -1489,13 +1492,13 @@ class _DebtScreenState extends State<DebtScreen> {
     final saved = _saved;
     return [
       AppOutcome(
-        title: 'تم حفظ طلب النوتة',
+        title: 'تم الحفظ في النوتة',
         titleKey: const Key('debt-success'),
         subtitle: saved == null
-            ? 'أكد الخادم الحفظ.'
+            ? 'تم الحفظ.'
             : saved.replayed
-            ? 'هذا الطلب محفوظ سابقًا ولم يتكرر.'
-            : 'أكد الخادم الحفظ.',
+            ? 'كان محفوظًا من قبل ولم يتكرر.'
+            : 'تم الحفظ.',
         figures: [
           if (saved != null)
             OutcomeFigure(
@@ -1522,10 +1525,10 @@ class _DebtScreenState extends State<DebtScreen> {
         children: [
           Text(
             _pendingUnknown
-                ? 'طلب ديون بانتظار تأكيد الحفظ'
-                : 'طلب ديون محفوظ ولم يُؤكد بعد',
+                ? 'عملية في النوتة بانتظار تأكيد الحفظ'
+                : 'عملية في النوتة محفوظة على هذا الجهاز ولم يتأكد حفظها بعد',
           ),
-          _button('متابعة طلب النوتة', _retry, key: const Key('debt-retry')),
+          _button('متابعة النوتة', _retry, key: const Key('debt-retry')),
         ],
       ),
     ),

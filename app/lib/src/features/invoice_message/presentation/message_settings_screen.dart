@@ -36,7 +36,7 @@ class MessageSettingsScreen extends StatefulWidget {
 
 class _MessageSettingsScreenState extends State<MessageSettingsScreen>
     with WidgetsBindingObserver {
-  final _text = TextEditingController();
+  final _text = _FieldTextController();
   MessageProfile? _saved;
   PendingFinancialCommand? _pending;
   Map<String, Object?>? _review;
@@ -152,28 +152,30 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
         if (pending?.kind == invoiceMessageKind) {
           _pending = pending;
           final payload = pending!.body['p_payload'] as Map;
-          _text.text = payload['template'] as String? ?? '';
+          _text.text = messageTextForEditor(
+            payload['template'] as String? ?? '',
+          );
           _base = int.parse(payload['expected_revision'] as String);
           _state = 'unknown';
           _review = null;
-          _notice =
-              'لم نتأكد من حفظ الطلب الأصلي. تحقّق منه قبل إنشاء طلب آخر.';
+          _notice = 'لم نتأكد من حفظ النص. تحقّق منه قبل أي تعديل آخر.';
         } else if (_foreign) {
           _state = 'blocked';
-          _notice = 'يوجد طلب آخر محفوظ. أكمله من مساره قبل حفظ نص الرسالة.';
+          _notice =
+              'توجد عملية أخرى لم يتأكد حفظها. أكملها من صفحتها قبل حفظ نص الرسالة.';
         } else if (keepDraft && (_dirty || _review != null)) {
           if (changed) {
             _state = 'stale';
             _review = null;
             _notice =
-                'تغيّرت المراجعة المحفوظة في جلسة أخرى. مسودتك محفوظة هنا؛ راجعها مع المراجعة الحالية.';
+                'تغيّر النص المحفوظ من جهاز أو نافذة أخرى. تعديلك ما زال هنا؛ راجعه مع النص الحالي.';
           } else if (_state == 'expired' && _writable) {
             _state = 'draft';
-            _notice = 'أصبح الحفظ متاحاً. راجع المسودة قبل الحفظ.';
+            _notice = 'أصبح الحفظ متاحاً. راجع تعديلك قبل الحفظ.';
           }
         } else {
           _pending = null;
-          _text.text = saved.template ?? '';
+          _text.text = messageTextForEditor(saved.template ?? '');
           _base = saved.revision;
           _dirty = false;
           _review = null;
@@ -196,7 +198,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
           _lose();
         } else {
           _state = 'failure';
-          _notice = 'تعذر تحميل النص من الخادم. أعد المحاولة؛ لم يُحفظ تعديل.';
+          _notice = 'تعذر تحميل النص. أعد المحاولة؛ لم يُحفظ تعديل.';
         }
       });
     } catch (_) {
@@ -204,7 +206,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
         setState(() {
           _state = 'failure';
           _notice =
-              'تعذر قراءة النص أو الطلب المحفوظ. أعد المحاولة دون حذف الطلب.';
+              'تعذر قراءة النص أو ما حُفظ على هذا الجهاز. أعد المحاولة؛ لم يُحذف شيء.';
         });
       }
     }
@@ -215,13 +217,13 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
       _dirty = true;
       _review = null;
       _state = 'draft';
-      _notice = 'مسودة غير محفوظة';
+      _notice = 'تعديل غير محفوظ';
     });
   }
 
   String? get _validation {
     try {
-      final template = MessageTemplate.parse(_text.text);
+      final template = MessageTemplate.parse(_stored);
       final body = template.render(syntheticMessageOperation());
       messageWhatsappUri(body, '01011111111');
       return null;
@@ -230,11 +232,15 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
     }
   }
 
+  /// The text as it is stored: the editor shows «{اسم العميل}» for
+  /// `{customer_name}` (owner note B8 of 2026-12-07).
+  String get _stored => messageTextFromEditor(_text.text);
+
   void _insert(String token) {
     final selection = _text.selection;
     final start = selection.isValid ? selection.start : _text.text.length;
     final end = selection.isValid ? selection.end : start;
-    final value = '{$token}';
+    final value = '{${messageTokens[token]}}';
     _text.value = TextEditingValue(
       text: _text.text.replaceRange(start, end, value),
       selection: TextSelection.collapsed(offset: start + value.length),
@@ -244,7 +250,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
 
   Future<void> _reviewDraft() async {
     if (!_editable || _validation != null) return;
-    final payload = messagePayload(_base, _text.text);
+    final payload = messagePayload(_base, _stored);
     final generation = _generation, session = _session;
     setState(() {
       _busy = true;
@@ -269,7 +275,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
           _review = null;
           _state = review.status;
           _notice = review.status == 'stale'
-              ? 'تغيّر النص المحفوظ. حدّث المراجعة مع الاحتفاظ بمسودتك.'
+              ? 'تغيّر النص المحفوظ. اعرض النص الحالي مع الاحتفاظ بتعديلك.'
               : 'الاشتراك غير نشط؛ لم يُحفظ تعديل.';
         }
       });
@@ -280,13 +286,13 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
             _lose();
           } else {
             _state = 'failure';
-            _notice = 'تعذر التحقق؛ مسودتك لم تُحفظ.';
+            _notice = 'تعذر التحقق؛ تعديلك لم يُحفظ.';
           }
         });
       }
     } catch (_) {
       if (_alive(generation, session)) {
-        setState(() => _notice = 'تعذر التحقق؛ مسودتك لم تُحفظ.');
+        setState(() => _notice = 'تعذر التحقق؛ تعديلك لم يُحفظ.');
       }
     } finally {
       if (mounted) {
@@ -307,9 +313,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
     setState(() {
       _busy = true;
       _state = 'submitting';
-      _notice = recover
-          ? 'جارٍ التحقق من الطلب الأصلي...'
-          : 'جارٍ حفظ النص على الخادم...';
+      _notice = recover ? 'جارٍ التحقق من الحفظ...' : 'جارٍ حفظ النص...';
     });
     final outcome = recover
         ? await _flow.reconcile(
@@ -351,12 +355,12 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
         _notice = outcome.error == 'payload_mismatch'
             ? messageFailure(outcome.error)
             : outcome.receipt != null
-            ? 'أكد الخادم الحفظ، وتعذر إنهاء الاسترداد المحلي. أعد التحقق من الطلب الأصلي.'
-            : 'نتيجة الحفظ غير مؤكدة. تحقّق من الطلب الأصلي أو أعد إرساله بالمفتاح والبيانات نفسيهما.';
+            ? 'تم الحفظ، وتعذر تحديث هذا الجهاز. أعد التحقق.'
+            : 'لم نتأكد من الحفظ. تحقّق أو أعد المحاولة دون تغيير النص.';
       } else if (outcome.receipt != null) {
         _state = 'confirmed';
         _dirty = false;
-        _notice = 'أكد الخادم حفظ نص الرسالة.';
+        _notice = 'تم حفظ نص الرسالة.';
       } else {
         _state = outcome.error == 'stale_message'
             ? 'stale'
@@ -389,7 +393,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
     String? preview;
     try {
       preview = MessageTemplate.parse(
-        _text.text,
+        _stored,
       ).render(syntheticMessageOperation());
     } on MessageValidation {
       /* inline error */
@@ -414,7 +418,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                   if (_state == 'loading') const LinearProgressIndicator(),
                   if (_saved != null)
                     Text(
-                      'المراجعة المحفوظة: \u2066${_saved!.revision}\u2069 · ${_saved!.template == null ? 'النص الافتراضي' : 'نص مخصص'}',
+                      'المحفوظ الآن: ${_saved!.template == null ? 'النص الافتراضي' : 'نص مخصص'}',
                     ),
                   if (_saved?.atShop != null)
                     Text(
@@ -437,6 +441,7 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                       ),
                     ),
                   if (_state != 'access') ...[
+                    const SizedBox(height: 12),
                     TextField(
                       key: const Key('message-editor'),
                       controller: _text,
@@ -449,16 +454,38 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                         labelText: 'نص الرسالة',
                         alignLabelWithHint: true,
                         helperText:
-                            '٤٠٠ محرف و٨ فواصل أسطر كحد أقصى. ترك النص فارغاً يستعيد الافتراضي.',
+                            '٤٠٠ حرف و٨ فواصل أسطر كحد أقصى. ترك النص فارغاً يستعيد الافتراضي.',
                         helperMaxLines: 4,
                         errorText: error,
                         errorMaxLines: 4,
                       ),
                     ),
                     const SizedBox(height: 16),
+                    Text('إدراج حقل', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final token in primaryMessageTokens)
+                          FilledButton.tonalIcon(
+                            key: Key('message-field-$token'),
+                            onPressed: _editable ? () => _insert(token) : null,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(
+                                48,
+                                AppTokens.minControlSize,
+                              ),
+                            ),
+                            icon: const Icon(Icons.add),
+                            label: Text(messageTokens[token]!),
+                          ),
+                      ],
+                    ),
                     ExpansionTile(
                       key: const Key('message-tokens'),
-                      title: const Text('إدراج حقل متغير'),
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('حقول أخرى'),
                       children: [
                         Wrap(
                           spacing: 8,
@@ -468,7 +495,8 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                             // payable token is not offered. It stays valid for
                             // saved templates and renders empty when unused.
                             for (final token in messageTokens.entries)
-                              if (token.key != 'obligation')
+                              if (token.key != 'obligation' &&
+                                  !primaryMessageTokens.contains(token.key))
                                 OutlinedButton(
                                   onPressed: _editable
                                       ? () => _insert(token.key)
@@ -508,11 +536,11 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                                     _base = _saved!.revision;
                                     _state = 'draft';
                                     _notice =
-                                        'احتُفظ بمسودتك مع المراجعة الحالية. راجعها قبل الحفظ.';
+                                        'احتُفظ بتعديلك مع النص الحالي. راجعه قبل الحفظ.';
                                   });
                                 }
                               },
-                        child: const Text('مراجعة مسودتي مع المراجعة الحالية'),
+                        child: const Text('مراجعة تعديلي مع النص الحالي'),
                       ),
                     if (_review != null) ...[
                       Text(
@@ -558,19 +586,19 @@ class _MessageSettingsScreenState extends State<MessageSettingsScreen>
                       FilledButton(
                         key: const Key('message-recover'),
                         onPressed: _busy ? null : () => _save(recover: true),
-                        child: const Text('التحقق من الطلب الأصلي'),
+                        child: const Text('التحقق من الحفظ'),
                       ),
                       OutlinedButton(
                         onPressed: _busy || !_writable
                             ? null
                             : () => _save(recover: true, retry: true),
-                        child: const Text('إعادة إرسال الطلب الأصلي'),
+                        child: const Text('إعادة المحاولة'),
                       ),
                     ],
                     if (_state == 'failure')
                       OutlinedButton(
                         onPressed: _busy ? null : () => _load(keepDraft: true),
-                        child: const Text('إعادة التحقق من الخادم'),
+                        child: const Text('إعادة التحقق'),
                       ),
                   ],
                 ],
@@ -591,9 +619,52 @@ bool _accessError(String? code) => const {
   'shop_unavailable',
 }.contains(code);
 String messageFailure(String? code) => switch (code) {
-  'stale_message' => 'تغيّر النص المحفوظ؛ راجع مسودتك مع المراجعة الحالية.',
+  'stale_message' => 'تغيّر النص المحفوظ؛ راجع تعديلك مع النص الحالي.',
   'shop_not_active' => 'الاشتراك غير نشط؛ لم يُحفظ تعديل جديد.',
-  'other_pending' => 'يوجد طلب آخر محفوظ؛ أكمله من مساره أولاً.',
-  'payload_mismatch' => 'تعارضت بيانات الطلب الأصلي. احتُفظ به للتحقق الآمن.',
-  _ => 'تعذر حفظ النص. مسودتك لم تُحفظ على الخادم.',
+  'other_pending' => 'توجد عملية أخرى لم يتأكد حفظها؛ أكملها من صفحتها أولاً.',
+  'payload_mismatch' =>
+    'النص يختلف عن المحاولة السابقة. بقيت المحاولة السابقة محفوظة للتحقق.',
+  _ => 'تعذر حفظ النص. تعديلك لم يُحفظ.',
 };
+
+/// Shows each field of the message, «{اسم العميل}», as a field: tinted and
+/// bold. The characters are unchanged, so the caret and the selection are
+/// those of the plain text.
+class _FieldTextController extends TextEditingController {
+  static final _field = RegExp(r'\{\{|\}\}|\{([^{}]+)\}');
+  static final _names = messageTokens.values.toSet();
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (value.composing.isValid && withComposing) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final fieldStyle = (style ?? const TextStyle()).copyWith(
+      fontWeight: FontWeight.w700,
+      color: scheme.onSecondaryContainer,
+      backgroundColor: scheme.secondaryContainer,
+    );
+    final spans = <TextSpan>[];
+    var at = 0;
+    for (final match in _field.allMatches(text)) {
+      final name = match[1]?.trim();
+      if (name == null || !_names.contains(name)) continue;
+      if (match.start > at) {
+        spans.add(TextSpan(text: text.substring(at, match.start)));
+      }
+      spans.add(TextSpan(text: match[0], style: fieldStyle));
+      at = match.end;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    return TextSpan(style: style, children: spans);
+  }
+}

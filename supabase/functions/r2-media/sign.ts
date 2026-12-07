@@ -6,7 +6,7 @@
 const encoder = new TextEncoder();
 
 export type PresignInput = {
-  method: "GET" | "PUT";
+  method: "GET" | "PUT" | "DELETE";
   host: string;
   // Already path-style, e.g. "/bucket/shop-image/<shop>/<sha>.jpg".
   canonicalUri: string;

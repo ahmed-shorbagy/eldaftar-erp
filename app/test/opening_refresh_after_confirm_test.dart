@@ -12,7 +12,13 @@ import 'package:eldafttar/src/features/daily_ledger/data/daily_ledger_codec.dart
 import 'package:flutter_test/flutter_test.dart';
 
 import 'daily_ledger_flow_test.dart'
-    show MemoryStore, ScriptGateway, shopId, userId, zeroDraft;
+    show
+        MemoryStore,
+        ScriptGateway,
+        shopId,
+        uninitializedLedger,
+        userId,
+        zeroDraft;
 
 const _day = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _operation = '33333333-3333-4333-8333-333333333333';
@@ -238,5 +244,94 @@ void main() {
     expect(retry, isA<OpeningReady>());
     expect(gateway.confirmCalls, 1, reason: 'the retry only reads');
     expect(store.saved, isNull);
+  });
+
+  // Q6 of the developer's answers of 2026-12-07: the card «تم تأكيد الأرصدة
+  // الافتتاحية / تعذر تحديث الدفتر بعد التأكيد» over an empty ledger, in a
+  // shop that has no opening on the server. The card is drawn only from an
+  // acknowledgement; a stored one outlives the server's opening when the shop
+  // is reset (ADR 0059) or the record belongs to data the server no longer
+  // has. The server is asked once; when it does not know the request, the
+  // record is dropped and the ledger shows what the server holds.
+  test(
+    'a stored acknowledgement the server does not know is dropped',
+    () async {
+      final store = MemoryStore()
+        ..saved = PendingOpening(
+          idempotencyKey: _key,
+          payload: zeroDraft().toCanonicalJson(),
+          disposition: PendingDisposition.acknowledged,
+          operationId: _operation,
+        );
+      final gateway = ScriptGateway(ledgerView: uninitializedLedger())
+        ..statuses = const [StatusAbsent()];
+      final flow = OpeningFlowCoordinator(gateway: gateway, store: store);
+
+      final result = await flow.open(
+        userId: userId,
+        shopId: shopId,
+        writesAllowed: true,
+      );
+
+      expect(result, isNot(isA<OpeningRefreshFailed>()));
+      expect(result, isA<OpeningIdle>());
+      expect(store.saved, isNull, reason: 'the stale record is gone');
+      expect(gateway.confirmCalls, 0, reason: 'nothing is posted');
+      expect(flow.hasUnresolvedAttempt, isFalse);
+    },
+  );
+
+  test(
+    'an acknowledgement the server still holds keeps the retry card',
+    () async {
+      final store = MemoryStore()
+        ..saved = PendingOpening(
+          idempotencyKey: _key,
+          payload: zeroDraft().toCanonicalJson(),
+          disposition: PendingDisposition.acknowledged,
+          operationId: _operation,
+        );
+      for (final status in const <StatusResult>[
+        StatusCompleted(_operation),
+        StatusUnknown(),
+      ]) {
+        final gateway = ScriptGateway(ledgerView: uninitializedLedger())
+          ..statuses = [status];
+        final flow = OpeningFlowCoordinator(gateway: gateway, store: store);
+        final result = await flow.open(
+          userId: userId,
+          shopId: shopId,
+          writesAllowed: true,
+        );
+        expect(result, isA<OpeningRefreshFailed>(), reason: '$status');
+        expect(store.saved?.disposition, PendingDisposition.acknowledged);
+      }
+    },
+  );
+
+  test('a failed read does not drop the acknowledgement', () async {
+    final store = MemoryStore()
+      ..saved = PendingOpening(
+        idempotencyKey: _key,
+        payload: zeroDraft().toCanonicalJson(),
+        disposition: PendingDisposition.acknowledged,
+        operationId: _operation,
+      );
+    final gateway = ScriptGateway()
+      ..ledgerThrows = true
+      ..statuses = const [StatusAbsent()];
+    final flow = OpeningFlowCoordinator(gateway: gateway, store: store);
+    final result = await flow.open(
+      userId: userId,
+      shopId: shopId,
+      writesAllowed: true,
+    );
+    expect(result, isA<OpeningRefreshFailed>());
+    expect(
+      gateway.statusCalls,
+      0,
+      reason: 'only a read that answers is weighed',
+    );
+    expect(store.saved?.disposition, PendingDisposition.acknowledged);
   });
 }

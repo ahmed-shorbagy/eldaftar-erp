@@ -152,9 +152,9 @@ final class FinancialDraft {
     for (final item in items) {
       final isScrap = item.category == 'scrap';
       final category = StockCategory.byCode(item.category);
-      if ((isScrap &&
-              (kind == FinancialKind.sale ||
-                  kind == FinancialKind.customerReturn)) ||
+      // A sale may hold scrap lines (owner note B1 of 2026-12-07, ADR 0058
+      // decision 16); a standalone return may not.
+      if ((isScrap && kind == FinancialKind.customerReturn) ||
           (kind == FinancialKind.scrapSale && !isScrap) ||
           (!isScrap &&
               (category == null || !category.allowsKarat(item.karat))) ||
@@ -229,6 +229,10 @@ final class FinancialDraft {
     );
   }
 
+  /// A sale that holds a scrap line goes to `post_daily_ledger_trade_v3`.
+  bool get holdsScrapLines =>
+      kind == FinancialKind.sale && saleHoldsScrapLines(toJson());
+
   Map<String, Object?> toJson() {
     if (kind == FinancialKind.customerReturn) {
       return {
@@ -256,3 +260,13 @@ final class FinancialDraft {
     };
   }
 }
+
+/// Whether a sale payload holds a scrap line (ADR 0058 decision 16). Only such
+/// a sale needs `post_daily_ledger_trade_v3`; installed builds never send one.
+bool saleHoldsScrapLines(Object? payload) =>
+    payload is Map &&
+    payload['kind'] == 'sale' &&
+    payload['items'] is List &&
+    (payload['items'] as List).any(
+      (item) => item is Map && item['category'] == 'scrap',
+    );

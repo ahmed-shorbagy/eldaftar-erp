@@ -24,7 +24,7 @@ abstract final class RecoveryCopy {
       'تم تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.';
   static const resetExpired =
       'رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.';
-  static const resetMissing = 'لا توجد جلسة استعادة صالحة. اطلب رابطًا جديدًا.';
+  static const resetMissing = 'لم يُفتح رابط الاستعادة. اطلب رابطًا جديدًا.';
   static const resetRejected =
       'تعذر قبول كلمة المرور. استخدم أحرفًا ورموزًا مختلفة، واختصرها إذا كانت طويلة جدًا.';
   static const resetInterrupted =

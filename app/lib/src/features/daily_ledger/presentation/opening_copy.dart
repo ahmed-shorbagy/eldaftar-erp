@@ -2,8 +2,7 @@ import '../../../theme/shop_clock.dart';
 import '../domain/opening_catalog.dart';
 import '../domain/payment_method_catalog.dart';
 
-const openingStorageCopy =
-    'تعذر قراءة أو حفظ الطلب على هذا الجهاز. لم يُرسل طلب جديد.';
+const openingStorageCopy = 'تعذر الحفظ على هذا الجهاز. لم يُرسل شيء.';
 
 bool openingAccessDenied(String? code) =>
     code == 'forbidden' ||
@@ -13,7 +12,7 @@ bool openingAccessDenied(String? code) =>
 
 String openingFailureCopy(String? code) => switch (code) {
   'unauthenticated' => 'يلزم تسجيل الدخول',
-  'session_expired' => 'انتهت الجلسة',
+  'session_expired' => 'انتهى تسجيل الدخول',
   'forbidden' => 'غير مسموح',
   'shop_unavailable' => 'بيانات المحل غير متاحة',
   'shop_not_active' => 'الاشتراك غير نشط',
@@ -23,7 +22,7 @@ String openingFailureCopy(String? code) => switch (code) {
   'unsupported_category_karat' => 'العيار أو الصنف غير مدعوم',
   'duplicate_bucket' => 'تكرار نفس الصنف والعيار',
   'opening_already_confirmed' => 'الدفتر مفتوح من قبل',
-  'payload_mismatch' => 'بيانات الطلب تختلف عن العملية المحفوظة',
+  'payload_mismatch' => 'البيانات تختلف عن العملية المحفوظة',
   _ => 'تعذر إتمام العملية. حاول مجددًا.',
 };
 

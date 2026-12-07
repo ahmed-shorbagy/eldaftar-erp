@@ -134,14 +134,14 @@ class _StaffCountPortalState extends State<StaffCountPortal>
         () => _message = _flow.status == DelegationStatus.confirmed
             ? 'تم إرسال العد إلى المالك. انتهى وصولك إلى النموذج؛ المالك يراجع ويؤكد التقفيل.'
             : _flow.pending != null
-            ? 'طلب الإرسال بانتظار التأكيد. تحقق من حالته قبل أي محاولة جديدة.'
+            ? 'إرسال العد بانتظار التأكيد. تحقق من الحالة قبل أي محاولة جديدة.'
             : 'لم يُقبل الإرسال. قد تكون المهمة سُحبت أو تغيّر يوم العمل. حدّث المهمة.',
       );
     } catch (_) {
       if (mounted) {
         setState(
           () => _message =
-              'تعذر حفظ طلب العد أو تأكيده. تحقق من الحالة؛ لم نعرضه كمحفوظ.',
+              'تعذر إرسال العد أو تأكيده. تحقق من الحالة؛ لا تعتبره محفوظًا.',
         );
       }
     } finally {
@@ -167,7 +167,7 @@ class _StaffCountPortalState extends State<StaffCountPortal>
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _message = 'تعذر التحقق. احتفظنا بالطلب الأصلي.');
+        setState(() => _message = 'تعذر التحقق. العد محفوظ على هذا الجهاز.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -221,15 +221,15 @@ class _StaffCountPortalState extends State<StaffCountPortal>
                   ),
                 if (_flow.restoringFailed) ...[
                   const Text(
-                    'تعذر استعادة الطلب المعلّق. يلزم التحقق قبل إرسال عد جديد.',
+                    'تعذر قراءة العد المحفوظ على هذا الجهاز. تحقق منه قبل إرسال عد جديد.',
                   ),
                   OutlinedButton(
                     onPressed: _busy ? null : _check,
-                    child: const Text('إعادة التحقق من الطلب'),
+                    child: const Text('إعادة التحقق'),
                   ),
                 ] else if (pending != null) ...[
                   const Text(
-                    'عد بانتظار التأكيد. بيانات هذا الطلب ثابتة حتى نعرف نتيجته.',
+                    'العد بانتظار التأكيد. لا يمكن تغييره حتى يتأكد حفظه.',
                   ),
                   OutlinedButton(
                     key: const Key('staff-pending-check'),
@@ -239,7 +239,7 @@ class _StaffCountPortalState extends State<StaffCountPortal>
                   if (_flow.status == DelegationStatus.absent)
                     FilledButton(
                       onPressed: _busy ? null : () => _send(pending),
-                      child: const Text('إعادة إرسال الطلب نفسه'),
+                      child: const Text('إعادة إرسال العد'),
                     ),
                 ] else if (assignment?.assigned == true) ...[
                   Text(

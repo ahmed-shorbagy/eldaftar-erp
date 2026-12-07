@@ -17,7 +17,7 @@ export class SupabaseSubscriberContactGateway implements SubscriberContactGatewa
     const before = await this.client.auth.getSession()
     const userId = before.data.session?.user.id
     if (!userId) throw new SubscriberContactError('unauthorized')
-    const { data, error } = await this.client.rpc('admin_get_subscriber_contact_v1', {
+    const { data, error } = await this.client.rpc('admin_get_subscriber_contact_v2', {
       p_shop_id: shopId,
     })
     const after = await this.client.auth.getSession()

@@ -181,7 +181,7 @@ void main() {
             ),
           );
           await t.pump();
-          expect(find.text('جارٍ إعداد كشف الحساب من الخادم…'), findsOneWidget);
+          expect(find.text('جارٍ إعداد كشف الحساب…'), findsOneWidget);
           await capture(t, key, 'preparing-$suffix');
           g.read = null;
           loading.complete(parseDebtStatement(g.data));

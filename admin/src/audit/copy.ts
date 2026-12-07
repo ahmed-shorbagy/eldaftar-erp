@@ -1,3 +1,4 @@
+import { browserDisplayTimeZone } from '../subscribers/subscriptionFormat.ts'
 import { supportStatusLabel } from '../support/copy.ts'
 import type { AuditAction, AuditDetails, AuditFamilyFilter } from './AuditGateway.ts'
 
@@ -5,7 +6,7 @@ import type { AuditAction, AuditDetails, AuditFamilyFilter } from './AuditGatewa
 export const auditCopy = {
   navLabel: 'سجل الإدارة',
   title: 'سجل الإدارة',
-  intro: 'كل ما نفّذه مسؤولو المنصة، الأحدث أولًا: رموز الاشتراك، وعرض بيانات التواصل، والدعم الفني، وتحديث التطبيق، والمساعدة، والإعلان، والرسائل. السجل للقراءة فقط ولا يمكن تعديله.',
+  intro: 'كل ما نفّذه مسؤولو المنصة، الأحدث أولًا: رموز الاشتراك، وتعديل مدة الاشتراك، وعرض بيانات التواصل، والدعم الفني، وتحديث التطبيق، والمساعدة، والإعلان، والرسائل، ومسح الحسابات وتصفيرها. السجل للعرض فقط ولا يمكن تعديله.',
   familyGroup: 'نوع العملية',
   actorLabel: 'المسؤول',
   actorAll: 'كل المسؤولين',
@@ -34,12 +35,14 @@ export const auditFamilyLabel: Record<AuditFamilyFilter, string> = {
   help: 'المساعدة',
   announcement: 'الإعلان',
   broadcast: 'الرسائل',
+  subscription: 'مدة الاشتراك',
+  shop_account: 'مسح الحسابات وتصفيرها',
 }
 
 export const auditActionLabel: Record<AuditAction, string> = {
   subscription_code_issued: 'إصدار رمز اشتراك',
   subscription_code_revoked: 'إلغاء رمز اشتراك',
-  subscriber_contact_revealed: 'عرض رقم الهاتف والموقع',
+  subscriber_contact_revealed: 'عرض بيانات التواصل',
   support_status_changed: 'تغيير حالة استفسار',
   app_version_set: 'ضبط الحد الأدنى للإصدار',
   app_version_cleared: 'إلغاء إلزام التحديث',
@@ -54,6 +57,10 @@ export const auditActionLabel: Record<AuditAction, string> = {
   announcement_cleared: 'إلغاء إعلان المنصة',
   broadcast_sent: 'إرسال رسالة للمشتركين',
   broadcast_withdrawn: 'سحب رسالة',
+  subscription_dates_changed: 'تعديل تاريخي الاشتراك',
+  shop_account_request_rejected: 'رفض طلب مسح أو تصفير',
+  shop_deleted: 'مسح حساب متجر',
+  shop_reset: 'تصفير حساب متجر',
 }
 
 const platformLabel: Record<string, string> = {
@@ -69,7 +76,25 @@ function statusLabel(status: string | undefined): string {
 }
 
 /** One Arabic sentence built only from the safe summary fields. */
-export function auditSummary(action: AuditAction, details: AuditDetails): string | null {
+function day(value: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      numberingSystem: 'latn',
+      timeZone,
+    }).format(new Date(value))
+  } catch {
+    return value
+  }
+}
+
+export function auditSummary(
+  action: AuditAction,
+  details: AuditDetails,
+  timeZone: string = browserDisplayTimeZone(),
+): string | null {
   switch (action) {
     case 'subscription_code_issued':
       return details.durationDays === undefined ? null : `مدة الاشتراك ${details.durationDays} يومًا`
@@ -111,6 +136,34 @@ export function auditSummary(action: AuditAction, details: AuditDetails): string
     case 'broadcast_withdrawn': {
       if (details.titleAr === undefined) return null
       return details.reason === undefined ? `«${details.titleAr}»` : `«${details.titleAr}» — السبب: ${details.reason}`
+    }
+    case 'subscription_dates_changed': {
+      if (details.startsAt === undefined || details.expiresAt === undefined) return null
+      const next = `${day(details.startsAt, timeZone)} – ${day(details.expiresAt, timeZone)}`
+      const before = details.previousStartsAt && details.previousExpiresAt
+        ? `من ${day(details.previousStartsAt, timeZone)} – ${day(details.previousExpiresAt, timeZone)} إلى ${next}`
+        : `لم تكن له مدة؛ صارت ${next}`
+      return details.reason === undefined ? before : `${before} — السبب: ${details.reason}`
+    }
+    case 'shop_account_request_rejected': {
+      const kind = details.kind === 'reset' ? 'طلب تصفير الحساب' : 'طلب مسح الحساب'
+      return details.reason === undefined ? kind : `${kind} — السبب: ${details.reason}`
+    }
+    case 'shop_deleted':
+    case 'shop_reset': {
+      const parts: string[] = []
+      if (action === 'shop_deleted' && details.removedShopName !== undefined) {
+        parts.push(`«${details.removedShopName}»`)
+      }
+      if (details.origin !== undefined) {
+        parts.push(details.origin === 'owner' ? 'بطلب صاحب المحل' : 'من لوحة الإدارة')
+      }
+      if (details.rowsRemoved !== undefined) parts.push(`${details.rowsRemoved} سجلًا`)
+      if (details.signInsRemoved !== undefined && action === 'shop_deleted') {
+        parts.push(`${details.signInsRemoved} حساب دخول`)
+      }
+      if (details.mediaObjects !== undefined) parts.push(`${details.mediaObjects} من الصور والملفات`)
+      return parts.length === 0 ? null : parts.join(' — ')
     }
   }
 }

@@ -16,6 +16,7 @@ function gateway(overrides: Partial<SubscriberContactGateway> = {}): SubscriberC
         phone: '+201099988877',
         countryCode: 'EG',
         locationDisplayAr: 'الجيزة',
+        email: 'shop-owner@example.test',
       }
     },
     ...overrides,
@@ -34,6 +35,27 @@ test('reveals phone and location after explicit action', async () => {
   await user.click(screen.getByRole('button', { name: subscriberCopy.contactReveal }))
   expect(await screen.findByText(/\+201099988877/)).toBeInTheDocument()
   expect(screen.getByText(/الجيزة/)).toBeInTheDocument()
+  // A2.5: the email with the phone.
+  expect(screen.getByText('shop-owner@example.test')).toBeInTheDocument()
+  expect(screen.getByText(new RegExp(subscriberCopy.contactEmail))).toBeInTheDocument()
+})
+
+test('a shop without an email says so', async () => {
+  const user = userEvent.setup()
+  render(
+    <SubscriberContactReveal
+      shopId="c3100000-0000-4000-8000-000000000001"
+      gateway={gateway({
+        async reveal() {
+          return { shopId: 's', phone: '+201099988877', countryCode: 'EG', locationDisplayAr: null, email: null }
+        },
+      })}
+    />,
+  )
+  await user.click(screen.getByRole('button', { name: subscriberCopy.contactReveal }))
+  expect(
+    await screen.findByText(`${subscriberCopy.contactEmail}: ${subscriberCopy.contactMissingEmail}`),
+  ).toBeInTheDocument()
 })
 
 test('shows forbidden Arabic state without calling access loss', async () => {

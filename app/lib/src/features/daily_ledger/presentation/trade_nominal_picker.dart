@@ -4,16 +4,26 @@ import 'package:flutter/services.dart';
 import '../../../theme/amount_format.dart';
 import '../../../theme/app_tokens.dart';
 import '../../../theme/gram_input.dart';
+import '../../../theme/count_input.dart';
 import '../domain/nominal_weight_suggestions.dart';
 import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 
+/// [load], when given, reads the shop's own items each time the picker opens
+/// (owner note A10 of 2026-12-07). The picker then waits for it, and on a
+/// failure says so with a retry: it never offers a list that is not the
+/// shop's.
 Future<List<NominalSelection>?> showTradeNominalPicker(
   BuildContext context, {
   required String category,
-  required List<NominalWeightSuggestion> suggestions,
+  List<NominalWeightSuggestion> suggestions = const [],
+  Future<List<NominalWeightSuggestion>> Function()? load,
 }) {
-  final body = TradeNominalPicker(category: category, suggestions: suggestions);
+  final body = TradeNominalPicker(
+    category: category,
+    suggestions: suggestions,
+    load: load,
+  );
   final size = MediaQuery.sizeOf(context);
   if (size.width >= AppTokens.wideBreakpoint) {
     return showDialog<List<NominalSelection>>(
@@ -48,9 +58,11 @@ class TradeNominalPicker extends StatefulWidget {
     super.key,
     required this.category,
     required this.suggestions,
+    this.load,
   });
   final String category;
   final List<NominalWeightSuggestion> suggestions;
+  final Future<List<NominalWeightSuggestion>> Function()? load;
 
   @override
   State<TradeNominalPicker> createState() => _TradeNominalPickerState();
@@ -58,10 +70,55 @@ class TradeNominalPicker extends StatefulWidget {
 
 class _TradeNominalPickerState extends State<TradeNominalPicker> {
   final _selected = <int>{};
-  late final _counts = [
-    for (final _ in widget.suggestions) TextEditingController(text: '1'),
+  late var _suggestions = widget.suggestions;
+  late var _counts = [
+    for (final _ in _suggestions) TextEditingController(text: '1'),
   ];
   String? _error;
+  bool _loading = false;
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.load != null) {
+      _loading = true;
+      _fetch();
+    }
+  }
+
+  Future<void> _fetch() async {
+    final load = widget.load;
+    if (load == null) return;
+    if (!_loading) {
+      setState(() {
+        _loading = true;
+        _loadFailed = false;
+        _error = null;
+      });
+    }
+    try {
+      final read = await load();
+      if (!mounted) return;
+      final old = _counts;
+      setState(() {
+        _suggestions = read;
+        _selected.clear();
+        _counts = [for (final _ in read) TextEditingController(text: '1')];
+        _loading = false;
+        _loadFailed = false;
+      });
+      for (final count in old) {
+        count.dispose();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -107,7 +164,7 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
     var sum = BigInt.zero;
     for (final index in _selected) {
       final line = NominalSelection.tryCreate(
-        widget.suggestions[index],
+        _suggestions[index],
         _counts[index].text,
       );
       if (line == null) return null;
@@ -122,7 +179,7 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
     final result = <NominalSelection>[];
     for (final index in _selected.toList()..sort()) {
       final line = NominalSelection.tryCreate(
-        widget.suggestions[index],
+        _suggestions[index],
         _counts[index].text,
       );
       if (line == null) {
@@ -184,23 +241,61 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
                 AppTokens.spaceMd,
               ),
               children: [
-                Text(
-                  widget.suggestions.isEmpty
-                      ? (widget.category == 'coin'
-                            ? 'لا توجد أصناف جنيهات. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».'
-                            : 'لا توجد أصناف سبائك. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».')
-                      : 'اضغط النوع لاختياره، ثم حدد العدد بالأسفل.',
-                  key: const Key('nominal-picker-hint'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                if (_loading)
+                  Row(
+                    key: const Key('nominal-loading'),
+                    children: [
+                      const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: AppTokens.spaceSm),
+                      Expanded(
+                        child: Text(
+                          'جارٍ قراءة أصناف المحل…',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  )
+                else if (_loadFailed) ...[
+                  Text(
+                    widget.category == 'coin'
+                        ? 'تعذر قراءة أصناف الجنيهات. تحقق من الاتصال ثم أعد المحاولة.'
+                        : 'تعذر قراءة أصناف السبائك. تحقق من الاتصال ثم أعد المحاولة.',
+                    key: const Key('nominal-load-failed'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.error,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: AppTokens.spaceSm),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      key: const Key('nominal-retry'),
+                      onPressed: _fetch,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('إعادة المحاولة'),
+                    ),
+                  ),
+                ] else
+                  Text(
+                    _suggestions.isEmpty
+                        ? (widget.category == 'coin'
+                              ? 'لا توجد أصناف جنيهات. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».'
+                              : 'لا توجد أصناف سبائك. أضف الصنف أولًا من «إضافة أو حذف صنف» في «الجرد الفوري».')
+                        : 'اضغط النوع لاختياره، ثم حدد العدد بالأسفل.',
+                    key: const Key('nominal-picker-hint'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 const SizedBox(height: AppTokens.spaceMd),
                 Wrap(
                   spacing: AppTokens.spaceSm,
                   runSpacing: AppTokens.spaceSm,
                   children: [
-                    for (final entry in widget.suggestions.indexed)
+                    for (final entry in _suggestions.indexed)
                       _DenominationChip(
                         key: Key('nominal-select-${entry.$1}'),
                         label: entry.$2.label,
@@ -258,9 +353,9 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
                               _SelectedQuantityRow(
                                 key: Key('nominal-qty-row-$index'),
                                 index: index,
-                                label: widget.suggestions[index].label,
+                                label: _suggestions[index].label,
                                 controller: _counts[index],
-                                unitGrams: widget.suggestions[index].grams,
+                                unitGrams: _suggestions[index].grams,
                                 onMinus: () => _bump(index, -1),
                                 onPlus: () => _bump(index, 1),
                                 onChanged: (value) => _setCount(index, value),
@@ -286,7 +381,8 @@ class _TradeNominalPickerState extends State<TradeNominalPicker> {
                   const SizedBox(height: AppTokens.spaceSm),
                   FilledButton(
                     key: const Key('nominal-apply'),
-                    onPressed: _apply,
+                    // Nothing to add until his items are read (owner note A10).
+                    onPressed: _loading || _loadFailed ? null : _apply,
                     child: Text(
                       ordered.isEmpty
                           ? 'إضافة الاختيارات'
@@ -464,7 +560,7 @@ class _SelectedQuantityRow extends StatelessWidget {
                       textAlign: TextAlign.center,
                       keyboardType: TextInputType.number,
                       inputFormatters: [
-                        const GramInputFormatter(decimalPlaces: 0),
+                        const CountInputFormatter(),
                         LengthLimitingTextInputFormatter(4),
                       ],
                       decoration: InputDecoration(

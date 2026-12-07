@@ -13,6 +13,7 @@ import '../../invoice_message/data/url_message_launcher.dart';
 import '../../invoice_message/domain/message_template.dart';
 
 import 'invoice_pdf_share_dialog.dart';
+import '../../inventory/application/inventory_gateway.dart';
 import '../application/financial_gateway.dart';
 import '../application/daily_ledger_view.dart';
 import '../application/opening_gateway.dart';
@@ -324,6 +325,9 @@ class _FinancialOperationScreenState extends State<FinancialOperationScreen> {
                   statusGateway: gateway as OpeningGateway,
                   userId: widget.userId,
                   shopId: shop,
+                  catalog: widget.gateway is InventoryGateway
+                      ? widget.gateway as InventoryGateway
+                      : null,
                   initialPayload: Map<String, Object?>.from(
                     source.source['payload'] as Map,
                   ),

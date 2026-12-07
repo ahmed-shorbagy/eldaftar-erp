@@ -23,6 +23,8 @@ import '../application/ledger_date_gateway.dart';
 import '../application/opening_gateway.dart';
 import '../application/daily_ledger_view.dart';
 import '../application/financial_gateway.dart';
+import '../domain/member_count.dart';
+import 'member_count_screen.dart';
 import '../../inventory/application/inventory_gateway.dart';
 import '../../debts/application/debt_contract.dart';
 import '../../debts/application/debt_due_contract.dart';
@@ -110,6 +112,11 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
   final _scroll = ScrollController();
   FinancialDayState? _financialDay;
   String? _financialError;
+
+  /// The count the owner gave this employee (owner note A7 of 2026-12-07).
+  /// Read with the ledger's sync, so it shows within a minute.
+  MemberCountForm? _memberForm;
+  bool _memberFormLoading = false;
   bool _financialLoading = false;
   bool _dayCommandBusy = false;
   final _financialPendingStore = const PendingFinancialCommands();
@@ -159,7 +166,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
 
   String? get _tradeBlockedReason {
     if (_expired || (_controller?.readOnly ?? true)) {
-      return 'الاشتراك منتهٍ. العرض للقراءة فقط.';
+      return 'الاشتراك منتهٍ. التطبيق للعرض فقط.';
     }
     if (_financialPending != null) {
       return 'عملية مالية بانتظار تأكيد الحفظ. أكملها قبل إضافة عملية جديدة.';
@@ -215,13 +222,79 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
     _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addObserver(this);
     widget.syncTicks?.addListener(_onSyncTicks);
-    _syncTimer = Timer.periodic(const Duration(minutes: 1), (_) => _sync());
+    _syncTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _sync();
+      _loadMemberCount();
+    });
     _attach();
+    _loadMemberCount();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _sync();
+    if (state == AppLifecycleState.resumed) {
+      _sync();
+      _loadMemberCount();
+    }
+  }
+
+  Future<void> _loadMemberCount() async {
+    final gateway = widget.gateway;
+    final userId = widget.userId;
+    if (!widget.shop.isEmployee ||
+        gateway is! MemberCountGateway ||
+        userId == null ||
+        _memberFormLoading) {
+      return;
+    }
+    _memberFormLoading = true;
+    try {
+      final form = await (gateway as MemberCountGateway).myMemberCount(
+        callerUserId: userId,
+      );
+      if (mounted && widget.userId == userId) {
+        setState(() => _memberForm = form);
+      }
+    } catch (_) {
+      // The notice stays as it was; the next sync reads again.
+    } finally {
+      _memberFormLoading = false;
+    }
+  }
+
+  Future<void> _openMemberCount() async {
+    final gateway = widget.gateway;
+    final userId = widget.userId;
+    final form = _memberForm;
+    if (gateway is! MemberCountGateway || userId == null || form == null) {
+      return;
+    }
+    final outcome = await Navigator.of(context).push<MemberCountOutcome>(
+      MaterialPageRoute(
+        builder: (_) => MemberCountScreen(
+          gateway: gateway as MemberCountGateway,
+          userId: userId,
+          form: form,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (outcome != null) {
+      setState(() => _memberForm = null);
+      AppMessages.success(
+        context,
+        outcome == MemberCountOutcome.closed
+            ? 'أُرسل العد وقُفلت اليومية.'
+            : 'أُرسل العد إلى صاحب المحل للمراجعة.',
+      );
+      if (outcome == MemberCountOutcome.closed) {
+        _dropItemCache();
+        await _controller?.refresh();
+        await _maybeLoadFinancialDay(force: true);
+      }
+    } else {
+      await _loadMemberCount();
+    }
   }
 
   Future<void> _sync() async {
@@ -239,6 +312,10 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           // both resolve on the next sync without a restart.
           LedgerPhase.notOpened,
           LedgerPhase.pending,
+          // Found in M0 (owner notes A3 and B6): a failed or refused first
+          // read was never read again until a restart.
+          LedgerPhase.accessDenied,
+          LedgerPhase.failed,
         }.contains(_controller?.phase)) {
       return;
     }
@@ -253,8 +330,8 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
     } catch (_) {
       if (mounted) {
         setState(
-          () => _financialError =
-              'تعذرت مزامنة الدفتر. ستُعاد المحاولة تلقائيًا.',
+          () =>
+              _financialError = 'تعذر تحديث الدفتر. ستُعاد المحاولة تلقائيًا.',
         );
       }
     } finally {
@@ -484,7 +561,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
         if (open == null) {
           setState(
             () => _financialError =
-                'يوجد طلب مظهر فاتورة محفوظ. افتح مظهر الفاتورة من المزيد للتحقق منه.',
+                'يوجد تغيير في مظهر الفاتورة لم يتأكد حفظه. افتح مظهر الفاتورة من المزيد لإكماله.',
           );
           return;
         }
@@ -494,7 +571,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
         if (!opened && mounted) {
           setState(
             () => _financialError =
-                'يوجد طلب نسخة عرض محفوظ. افتح العملية المؤكدة للتحقق منه.',
+                'توجد نسخة فاتورة لم يتأكد حفظها. افتح العملية لإكمالها.',
           );
         }
       }
@@ -520,10 +597,10 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
       if (open == null) {
         setState(
           () => _financialError = customer
-              ? 'يوجد طلب عميل محفوظ. افتح العملاء للتحقق منه.'
+              ? 'يوجد تغيير في بيانات عميل لم يتأكد حفظه. افتح العملاء لإكماله.'
               : debt
-              ? 'يوجد طلب ديون محفوظ. افتح النوتة من المزيد للتحقق منه.'
-              : 'يوجد طلب مرمة محفوظ. افتح المرمات من المزيد للتحقق منه.',
+              ? 'توجد عملية في النوتة لم يتأكد حفظها. افتح النوتة من المزيد لإكمالها.'
+              : 'توجد مرمة لم يتأكد حفظها. افتح المرمات من المزيد لإكمالها.',
         );
         return;
       }
@@ -643,6 +720,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
             statusGateway: widget.gateway!,
             userId: userId,
             shopId: widget.shop.id,
+            catalog: catalog,
             canRead: () => mounted && widget.userId == userId,
             canWrite: () => _canStartEntry(userId),
             syncTicks: Listenable.merge([widget.syncTicks, _formInvalidations]),
@@ -743,6 +821,7 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
           shopId: widget.shop.id,
           scrap: scrap,
           catalog: catalog,
+          dayGateway: gateway,
         ),
       ),
     );
@@ -951,8 +1030,8 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
     } catch (_) {
       if (mounted) {
         setState(
-          () => _financialError =
-              'تعذر حفظ طلب فتح اليوم أو تأكيده. تحقق من الحالة.',
+          () =>
+              _financialError = 'تعذر حفظ فتح اليوم أو تأكيده. تحقق من الحالة.',
         );
       }
     } finally {
@@ -1082,17 +1161,17 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'منتهي - للقراءة فقط',
+                          'منتهي - للعرض فقط',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: theme.colorScheme.error,
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text('الاشتراك منتهٍ. العرض للقراءة فقط.'),
+                        const Text('الاشتراك منتهٍ. التطبيق للعرض فقط.'),
                         const SizedBox(height: 4),
                         const Text(
-                          'انتهى اشتراك هذا المتجر. الوصول الحالي للقراءة فقط، ولا يمكن إجراء تغييرات.',
+                          'انتهى اشتراك هذا المتجر. التطبيق الآن للعرض فقط، ولا يمكن إجراء تغييرات.',
                         ),
                         if (widget.onActivateSubscription != null) ...[
                           const SizedBox(height: 12),
@@ -1113,6 +1192,18 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
               else if (controller.phase == LedgerPhase.loading)
                 const LinearProgressIndicator(key: Key('ledger-loading'))
               else ...[
+                if (_memberForm != null) ...[
+                  AppBanner(
+                    key: const Key('member-count-notice'),
+                    tone: MessageTone.info,
+                    title: 'صاحب المحل أرسل لك نموذج عدّ التقفيل',
+                    message: 'اكتب ما عددته وأرسله. لا تظهر لك أي أرصدة.',
+                    actionLabel: 'فتح نموذج العد',
+                    actionKey: const Key('member-count-open'),
+                    onAction: _openMemberCount,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (_financialError != null)
                   Text(
                     _financialError!,
@@ -1131,28 +1222,28 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
                         children: [
                           Text(
                             _financialPending!.kind == invoiceMessageKind
-                                ? 'طلب نص رسالة بانتظار التأكيد'
+                                ? 'نص الرسالة بانتظار تأكيد الحفظ'
                                 : _financialPending!.kind ==
                                       invoiceAppearanceKind
-                                ? 'طلب مظهر فاتورة بانتظار التأكيد'
+                                ? 'مظهر الفاتورة بانتظار تأكيد الحفظ'
                                 : _financialPending!.kind ==
                                       invoicePresentationKind
-                                ? 'طلب نسخة عرض بانتظار التأكيد'
+                                ? 'نسخة الفاتورة بانتظار تأكيد الحفظ'
                                 : repairRpcs.containsKey(
                                     _financialPending!.kind,
                                   )
-                                ? 'طلب مرمة بانتظار تأكيد الحفظ'
+                                ? 'مرمة بانتظار تأكيد الحفظ'
                                 : (debtRpcs.containsKey(
                                         _financialPending!.kind,
                                       ) ||
                                       (_financialPending!.kind == debtDueKind ||
                                           _financialPending!.kind ==
                                               debtNativeKind))
-                                ? 'طلب ديون بانتظار تأكيد الحفظ'
+                                ? 'عملية في النوتة بانتظار تأكيد الحفظ'
                                 : customerRpcs.containsKey(
                                     _financialPending!.kind,
                                   )
-                                ? 'طلب عميل بانتظار تأكيد الحفظ'
+                                ? 'بيانات عميل بانتظار تأكيد الحفظ'
                                 : 'عملية مالية بانتظار تأكيد الحفظ',
                           ),
                           Text(
@@ -1170,17 +1261,17 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
                               icon: const Icon(Icons.sync),
                               label: Text(
                                 _financialPending!.kind == invoiceMessageKind
-                                    ? 'متابعة طلب نص الرسالة'
+                                    ? 'متابعة نص الرسالة'
                                     : _financialPending!.kind ==
                                           invoiceAppearanceKind
                                     ? 'متابعة مظهر الفاتورة'
                                     : _financialPending!.kind ==
                                           invoicePresentationKind
-                                    ? 'متابعة طلب النسخة'
+                                    ? 'متابعة النسخة'
                                     : repairRpcs.containsKey(
                                         _financialPending!.kind,
                                       )
-                                    ? 'متابعة طلب المرمة'
+                                    ? 'متابعة المرمة'
                                     : (debtRpcs.containsKey(
                                             _financialPending!.kind,
                                           ) ||
@@ -1188,11 +1279,11 @@ class _DailyLedgerScreenState extends State<DailyLedgerScreen>
                                                   debtDueKind ||
                                               _financialPending!.kind ==
                                                   debtNativeKind))
-                                    ? 'متابعة طلب النوتة'
+                                    ? 'متابعة النوتة'
                                     : customerRpcs.containsKey(
                                         _financialPending!.kind,
                                       )
-                                    ? 'متابعة طلب العميل'
+                                    ? 'متابعة العميل'
                                     : 'التحقق وإعادة المحاولة',
                               ),
                             ),
@@ -1410,31 +1501,23 @@ class _LedgerBody extends StatelessWidget {
                     key: Key('ledger-opening-owner-only'),
                   ),
           LedgerPhase.pending => _PendingNotice(onRetry: controller.refresh),
-          LedgerPhase.confirmed => ConfirmedLedgerDashboard(
-            ledger: controller.ledger,
-            shopId: controller.shopId,
-            dayClosed: day?.isClosed == true,
-            canReturn: canReturn,
-            onSale: onSale,
-            onPurchase: onPurchase,
-            onExpense: onExpense,
-            onCashTransfer: onCashTransfer,
-            onScrapSale: onScrapSale,
-            onScrapToStock: onScrapToStock,
-            onCloseDay: onCloseDay,
-            onOpenDay: dayBusy ? null : onOpenDay,
-            onOpenArchive: onOpenArchive,
-            onOperation: onOperation,
-            onPendingInvoices: onPendingInvoices,
-            onDailyNotes: onDailyNotes,
-            onAddReturn: onAddReturn,
-            onLoadOlder: onLoadOlder,
-            loadingOlder: loadingOlder,
-            activityLines: activityLines,
-            loadItems: loadItems,
-            hideShopBalances: hideShopBalances,
-            ownerControls: canEnterOpening,
+          LedgerPhase.confirmed when controller.refreshNotice != null => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppBanner(
+                key: const Key('ledger-refresh-notice'),
+                tone: MessageTone.warning,
+                title: 'تعذر تحديث الدفتر',
+                message: controller.refreshNotice,
+                actionLabel: 'إعادة المحاولة',
+                onAction: controller.refresh,
+              ),
+              const SizedBox(height: 12),
+              _dashboard(),
+            ],
           ),
+          LedgerPhase.confirmed => _dashboard(),
           LedgerPhase.refreshFailed => _RefreshFailedNotice(
             onRetry: controller.refresh,
           ),
@@ -1449,6 +1532,32 @@ class _LedgerBody extends StatelessWidget {
       ],
     );
   }
+
+  Widget _dashboard() => ConfirmedLedgerDashboard(
+    ledger: controller.ledger,
+    shopId: controller.shopId,
+    dayClosed: day?.isClosed == true,
+    canReturn: canReturn,
+    onSale: onSale,
+    onPurchase: onPurchase,
+    onExpense: onExpense,
+    onCashTransfer: onCashTransfer,
+    onScrapSale: onScrapSale,
+    onScrapToStock: onScrapToStock,
+    onCloseDay: onCloseDay,
+    onOpenDay: dayBusy ? null : onOpenDay,
+    onOpenArchive: onOpenArchive,
+    onOperation: onOperation,
+    onPendingInvoices: onPendingInvoices,
+    onDailyNotes: onDailyNotes,
+    onAddReturn: onAddReturn,
+    onLoadOlder: onLoadOlder,
+    loadingOlder: loadingOlder,
+    activityLines: activityLines,
+    loadItems: loadItems,
+    hideShopBalances: hideShopBalances,
+    ownerControls: canEnterOpening,
+  );
 }
 
 /// The owner's ledger did not open on the first try. There is no form to
@@ -1483,7 +1592,7 @@ class _PendingNotice extends StatelessWidget {
       tone: MessageTone.pending,
       title: 'جارٍ فتح الدفتر',
       titleKey: const Key('opening-pending'),
-      message: 'بانتظار تأكيد الخادم.',
+      message: 'بانتظار تأكيد الحفظ.',
       actionLabel: 'إعادة المحاولة',
       actionKey: const Key('opening-pending-retry'),
       onAction: onRetry,

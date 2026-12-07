@@ -127,7 +127,7 @@ class _PurchaseCashSettlementScreenState
           if (!commandSaved) _key = null;
           _message = commandSaved
               ? 'حالة السداد غير معروفة. تحقق قبل المتابعة.'
-              : 'تعذر حفظ طلب السداد. راجع أي عملية معلقة وحاول مجدداً.';
+              : 'تعذر حفظ السداد. راجع أي عملية معلقة وحاول مجدداً.';
         });
       }
     } finally {

@@ -300,7 +300,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
         if (mounted) {
           setState(() {
             _unknown = true;
-            _message = 'طلب التقفيل بانتظار التأكيد. تحقق قبل أي محاولة جديدة.';
+            _message = 'التقفيل بانتظار التأكيد. تحقق قبل أي محاولة جديدة.';
           });
         }
       }
@@ -309,7 +309,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
         setState(() {
           _unknown = true;
           _message =
-              'تعذر حفظ الطلب أو تأكيده. تحقق من الحالة؛ لم نعرض اليومية كمغلقة.';
+              'تعذر حفظ التقفيل أو تأكيده. تحقق من الحالة؛ لا تعتبر اليومية مقفلة.';
         });
       }
     } finally {
@@ -335,7 +335,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
           _unknown = status is! StatusAbsent;
           _message = _unknown
               ? 'النتيجة غير مؤكدة. أعد التحقق.'
-              : 'لم يُسجل الطلب. يمكنك إعادة الطلب نفسه.';
+              : 'لم يُسجَّل التقفيل. يمكنك إعادة المحاولة.';
         });
       }
     } catch (_) {
@@ -366,7 +366,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
                 if (_message != null) Text(_message!),
                 if (_blocked)
                   const Text(
-                    'يوجد طلب مالي آخر بانتظار التأكيد. أكمله من الدفتر أولاً.',
+                    'توجد عملية مالية أخرى بانتظار التأكيد. أكملها من الدفتر أولاً.',
                   ),
                 if (_task?.observations != null)
                   PhysicalCountSummary(observations: _task!.observations!),
@@ -445,7 +445,7 @@ class _StaffCountReviewScreenState extends State<StaffCountReviewScreen> {
                   if (!_unknown)
                     FilledButton(
                       onPressed: _busy || !widget.canWrite() ? null : _send,
-                      child: const Text('إعادة طلب التقفيل نفسه'),
+                      child: const Text('إعادة محاولة التقفيل'),
                     ),
                 ],
                 OutlinedButton(

@@ -16,7 +16,7 @@ export function signInFailureCopy(error: unknown): string {
   }
   if (code === 'user_banned') return 'هذا الحساب موقوف.'
   if (Number.isNaN(status) || status === 0 || status >= 500) {
-    return 'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مجددًا.'
+    return 'تعذر الاتصال. تحقق من الإنترنت وحاول مجددًا.'
   }
   return 'تعذر تسجيل الدخول. تحقق من البيانات وحاول مجددًا.'
 }

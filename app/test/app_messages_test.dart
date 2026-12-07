@@ -148,7 +148,7 @@ void main() {
       _host(
         onPressed: (c) => AppMessages.error(
           c,
-          'لم يصل رد الخادم',
+          'لم نتأكد من الحفظ',
           actionLabel: 'إعادة المحاولة',
           onAction: () => retries += 1,
         ),
@@ -325,7 +325,7 @@ void main() {
                 c,
                 tone: tone,
                 title: 'تعذر حفظ تخصيص الدفتر على هذا الجهاز',
-                body: 'يسري اختيارك في هذه الجلسة فقط.',
+                body: 'يسري اختيارك حتى تغلق التطبيق.',
                 actionLabel: 'إعادة المحاولة',
                 onAction: () {},
               ),

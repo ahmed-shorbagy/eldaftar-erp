@@ -95,7 +95,8 @@ class DailyNoteSubmission {
       return NoteSubmitOutcome(
         phase: NoteSubmitPhase.confirming,
         draft: draft,
-        messageAr: 'بانتظار تأكيد الخادم. المسودة محفوظة وسيُعاد نفس الطلب.',
+        messageAr:
+            'بانتظار تأكيد الحفظ. الملاحظة محفوظة على هذا الجهاز وستُعاد المحاولة دون تكرارها.',
       );
     }
     final attachment = draft.attachment;
@@ -152,7 +153,7 @@ class DailyNoteSubmission {
           phase: NoteSubmitPhase.uploadFailed,
           draft: draft,
           code: uploaded.code ?? 'attachment_rejected',
-          messageAr: 'تعذر رفع الصورة. المسودة محفوظة على هذا الجهاز.',
+          messageAr: 'تعذر رفع الصورة. الملاحظة محفوظة على هذا الجهاز.',
         );
       }
     }
@@ -197,7 +198,8 @@ class DailyNoteSubmission {
     return NoteSubmitOutcome(
       phase: NoteSubmitPhase.confirming,
       draft: draft,
-      messageAr: 'بانتظار تأكيد الخادم. المسودة محفوظة وسيُعاد نفس الطلب.',
+      messageAr:
+          'بانتظار تأكيد الحفظ. الملاحظة محفوظة على هذا الجهاز وستُعاد المحاولة دون تكرارها.',
     );
   }
 
@@ -229,19 +231,18 @@ class DailyNoteSubmission {
 
 String noteFailureCopy(String? code) => switch (code) {
   'unauthenticated' => 'يلزم تسجيل الدخول',
-  'session_expired' => 'انتهت الجلسة',
+  'session_expired' => 'انتهى تسجيل الدخول',
   'forbidden' => 'غير مسموح',
   'shop_unavailable' => 'بيانات المحل غير متاحة',
-  'shop_not_active' => 'الاشتراك غير نشط. المسودة محفوظة.',
+  'shop_not_active' => 'الاشتراك غير نشط. الملاحظة محفوظة على هذا الجهاز.',
   'invalid_input' => 'البيانات المدخلة غير صالحة',
   'overflow' => 'النص أطول من الحد المسموح',
-  'payload_mismatch' => 'المفتاح لا يطابق الملاحظة المحفوظة',
+  'payload_mismatch' => 'الملاحظة تختلف عن المحاولة السابقة',
   'note_empty' => 'أدخل نصاً أو أرفق صورة',
-  'attachment_missing' => 'الصورة غير موجودة على الخادم. المسودة محفوظة.',
-  'attachment_rejected' => 'الصورة غير مقبولة. المسودة محفوظة.',
-  'stale_day' => 'اليوم المفتوح تغيّر. المسودة ما زالت هنا.',
+  'attachment_missing' => 'لم تصل الصورة. الملاحظة محفوظة على هذا الجهاز.',
+  'attachment_rejected' => 'الصورة غير مقبولة. الملاحظة محفوظة على هذا الجهاز.',
+  'stale_day' => 'اليوم المفتوح تغيّر. الملاحظة ما زالت هنا.',
   'day_closed' => 'اليوم مقفل. لا تُضاف ملاحظة إلا في اليوم المفتوح.',
-  'local_persistence' =>
-    'تعذر حفظ المسودة على هذا الجهاز. النص والصورة ما زالا هنا.',
-  _ => 'تعذر حفظ الملاحظة. المسودة ما زالت على هذا الجهاز.',
+  'local_persistence' => 'تعذر الحفظ على هذا الجهاز. النص والصورة ما زالا هنا.',
+  _ => 'تعذر حفظ الملاحظة. ما زالت على هذا الجهاز.',
 };

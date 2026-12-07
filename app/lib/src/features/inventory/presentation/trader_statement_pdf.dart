@@ -112,7 +112,7 @@ Future<Uint8List> buildTraderStatementPdf({
         pdfText(
           activityHasOlder
               ? 'النشاط أدناه أحدث ${activity.length} حركة فقط. توجد حركات أقدم ولم يكتمل الكشف.'
-              : 'النشاط المحمّل ${activity.length} حركة. لا يوجد مؤشر لصفحة أقدم.',
+              : 'النشاط المعروض ${activity.length} حركة، وهي كل الحركات المسجلة.',
           style: pw.TextStyle(color: primary, fontSize: 14),
         ),
         if (activity.isEmpty)

@@ -16,6 +16,7 @@ import '../domain/opening_catalog.dart';
 import '../domain/opening_issue.dart';
 import '../domain/quantities.dart';
 import 'ledger_form_fields.dart';
+import '../../../theme/count_input.dart';
 
 class LedgerCorrectionScreen extends StatefulWidget {
   const LedgerCorrectionScreen({
@@ -109,19 +110,21 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
         if (existing.kind != 'ledger_correction') {
           _blocked = true;
           _message =
-              'عملية مالية أخرى بانتظار تأكيد الخادم. ارجع إلى الدفتر للتحقق.';
+              'عملية مالية أخرى بانتظار تأكيد الحفظ. ارجع إلى الدفتر للتحقق.';
           return;
         }
         _key = existing.key;
         _unknown = true;
-        _message = 'طلب محفوظ. تحقق من حالته قبل إعادة الإرسال.';
+        _message =
+            'توجد عملية لم يتأكد حفظها. تحقق من حالتها قبل إعادة الإرسال.';
       });
     } catch (_) {
       if (mounted) {
         setState(() {
           _restoring = false;
           _blocked = true;
-          _message = 'تعذر قراءة الطلب المحفوظ. ارجع إلى الدفتر وأعد التحقق.';
+          _message =
+              'تعذر قراءة العملية المحفوظة على هذا الجهاز. ارجع إلى الدفتر وأعد التحقق.';
         });
       }
     }
@@ -310,7 +313,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
     setState(() {
       _busy = true;
       _key = key;
-      _message = 'بانتظار تأكيد الخادم';
+      _message = 'بانتظار تأكيد الحفظ';
     });
     try {
       await _pending.save(
@@ -335,7 +338,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
       if (!saved) {
         setState(() {
           _key = null;
-          _message = 'تعذر حفظ طلب التسوية.';
+          _message = 'تعذر حفظ التسوية.';
         });
         return;
       }
@@ -382,7 +385,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
       setState(() {
         _unknown = true;
         _message = status is StatusAbsent
-            ? 'لم يؤكد الخادم التسوية. أعد المحاولة بالمفتاح نفسه.'
+            ? 'لم يتأكد حفظ التسوية. أعد المحاولة دون تغيير البيانات.'
             : 'حالة التسوية غير معروفة. أعد التحقق.';
       });
     } catch (_) {
@@ -410,7 +413,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
         _unknown = false;
         _message = result.code == 'stale_day'
             ? 'تغيّرت الأرصدة أو يوم العمل. حدّث الدفتر وأعد العد.'
-            : 'رفض الخادم التسوية. راجع العد والسبب.';
+            : 'لم تُقبل التسوية. راجع العد والسبب.';
       });
       return;
     }
@@ -444,7 +447,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
                   if (!widget.writesEnabled)
                     const Padding(
                       padding: EdgeInsets.only(top: 12),
-                      child: Text('الاشتراك منتهٍ. العرض للقراءة فقط.'),
+                      child: Text('الاشتراك منتهٍ. التطبيق للعرض فقط.'),
                     ),
                   if (_message != null) ...[
                     const SizedBox(height: 12),
@@ -515,6 +518,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.right,
                       keyboardType: ledgerIntegerKeyboard,
+                      inputFormatters: const [CountInputFormatter()],
                       autocorrect: false,
                       enableSuggestions: false,
                       decoration: ledgerFieldDecoration(
@@ -581,7 +585,7 @@ class _LedgerCorrectionScreenState extends State<LedgerCorrectionScreen> {
                         : _submit,
                     child: Text(
                       _busy
-                          ? 'بانتظار تأكيد الخادم'
+                          ? 'بانتظار تأكيد الحفظ'
                           : _unknown
                           ? 'التحقق من الحالة'
                           : review == null

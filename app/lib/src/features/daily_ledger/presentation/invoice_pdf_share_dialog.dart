@@ -294,9 +294,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog>
         }
         setState(() {
           _presentationPending = other;
-          _say(
-            'إصدار نسخة الفاتورة بانتظار تأكيد الخادم. اضغط «التحقق» ثم شارك.',
-          );
+          _say('نسخة الفاتورة بانتظار تأكيد الحفظ. اضغط «التحقق» ثم شارك.');
         });
         return null;
       }
@@ -663,7 +661,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog>
           outcome.receipt != null
               ? 'تأكد إصدار الفاتورة. يمكنك مشاركتها الآن.'
               : outcome.pending != null
-              ? 'الإصدار بانتظار التأكيد؛ احتفظنا بالطلب الأصلي.'
+              ? 'النسخة بانتظار تأكيد الحفظ، وهي محفوظة على هذا الجهاز.'
               : 'لم يكتمل إصدار النسخة. حاول المشاركة مجدداً.',
           error: outcome.receipt == null && outcome.pending == null,
         );
@@ -704,7 +702,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog>
         _say(
           _confirmed
               ? 'أكد المالك إرسال الفاتورة عبر واتساب.'
-              : 'لم نتأكد من حفظ التأكيد. أعد المحاولة بنفس الطلب.',
+              : 'لم نتأكد من حفظ التأكيد. أعد المحاولة؛ لن يُسجَّل مرتين.',
           error: !_confirmed,
         );
         if (result is FinancialRejected) _confirmationKey = null;
@@ -713,7 +711,7 @@ class _InvoicePdfShareDialogState extends State<InvoicePdfShareDialog>
       if (mounted) {
         setState(
           () => _say(
-            'لم نتأكد من حفظ التأكيد. أعد المحاولة بنفس الطلب.',
+            'لم نتأكد من حفظ التأكيد. أعد المحاولة؛ لن يُسجَّل مرتين.',
             error: true,
           ),
         );

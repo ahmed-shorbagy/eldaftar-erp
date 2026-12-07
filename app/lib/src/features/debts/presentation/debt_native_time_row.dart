@@ -126,7 +126,7 @@ class _DebtNativeTimeRowState extends State<DebtNativeTimeRow>
         _data == null
             ? (_loading
                   ? 'جارٍ قراءة وقت التذكير…'
-                  : 'وقت التذكير غير محدث؛ افتح التفاصيل لإعادة القراءة.')
+                  : 'وقت التذكير غير محدث؛ افتح التفاصيل لإعادة التحميل.')
             : 'وقت التذكير: \u2066${_data!.row.time ?? 'بلا تذكير'}\u2069',
         key: const Key('debt-native-time'),
       ),

@@ -15,6 +15,8 @@ import '../features/help/presentation/announcement_banner.dart';
 import '../features/help/presentation/help_screen.dart';
 import '../features/audit_trail/domain/audit_trail.dart';
 import '../features/audit_trail/presentation/audit_trail_screen.dart';
+import '../features/account_removal/domain/account_removal.dart';
+import '../features/account_removal/presentation/account_removal_screen.dart';
 import '../features/support/domain/support_models.dart';
 import '../features/support/presentation/support_screen.dart';
 import '../features/shop_accounts/domain/shop_account.dart';
@@ -49,6 +51,7 @@ class ShopWorkspace extends StatefulWidget {
     this.onBroadcastsChanged,
     this.helpGateway,
     this.supportGateway,
+    this.accountRemovalGateway,
     this.auditTrailGateway,
     this.onboardingStore,
     this.inventoryBuilder,
@@ -98,6 +101,9 @@ class ShopWorkspace extends StatefulWidget {
   final ValueChanged<BroadcastInbox>? onBroadcastsChanged;
   final HelpGateway? helpGateway;
   final SupportGateway? supportGateway;
+
+  /// «مسح الحساب» and «تصفير الحساب», shown to the owner only (ADR 0059).
+  final AccountRemovalGateway? accountRemovalGateway;
   final AuditTrailGateway? auditTrailGateway;
   final OnboardingStore? onboardingStore;
   final WidgetBuilder? inventoryBuilder;
@@ -729,6 +735,21 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
                         },
                         key: const Key('workspace-support'),
                       ),
+                    if (widget.shop.isOwner &&
+                        widget.accountRemovalGateway != null) ...[
+                      _link(
+                        AccountRemovalCopy.resetTitle,
+                        Icons.restart_alt,
+                        () => _openAccountRemoval(AccountRemovalKind.reset),
+                        key: const Key('workspace-account-reset'),
+                      ),
+                      _link(
+                        AccountRemovalCopy.deleteTitle,
+                        Icons.delete_forever_outlined,
+                        () => _openAccountRemoval(AccountRemovalKind.delete),
+                        key: const Key('workspace-account-delete'),
+                      ),
+                    ],
                     if (widget.onChangeShop != null)
                       _link(
                         'العودة إلى حساب المتجر',
@@ -758,6 +779,17 @@ class _ShopWorkspaceState extends State<ShopWorkspace> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openAccountRemoval(AccountRemovalKind kind) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AccountRemovalScreen(
+          kind: kind,
+          gateway: widget.accountRemovalGateway!,
         ),
       ),
     );
