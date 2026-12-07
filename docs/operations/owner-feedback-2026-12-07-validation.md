@@ -707,3 +707,22 @@ Seen in passing: the reveal shows the country as its code («الدولة: EG»)
 - No admin, server or migration file changed, so no admin lint, `npx tsc -b`, vitest or hosted batch was rerun.
 - Documentation: `git diff --check` clean; tables checked for column counts.
 - The debug APK was built and installed on the emulator; no release build, no `npm run build`, nothing published or sent to the owner.
+
+## Merge, publication and build
+
+Done on 2026-12-07 at the developer's request ("commit everything and push", then "merge every thing to main and make every thing live", then "make the build").
+
+| What | Result |
+| --- | --- |
+| Commit | `b61c46d` on `owner-feedback-2026-11-17`, pushed. The invoice review PNGs that the test runs had rewritten were restored first and are not in the commit. |
+| Merge | `main` was fast-forwarded from `e938260` to `b61c46d` (six commits, no merge commit, no conflict) and pushed. |
+| Admin panel | The push to `main` published the panel to its production address; the deployment of `b61c46d` reached the ready state. |
+| Server | The account holds one Supabase project, development `xchapwvmvoefriqcxtvn`, which is the one the owner's shops use. Its migration history ends with the nine migrations of this batch and `shop-account-action` is active at version 1, so nothing was deployed in this step. |
+| Android build | `scripts/build.ps1`'s command, `flutter build apk --release --dart-define-from-file=config/local.json`, from a clean tree at `b61c46d`: exit 0, 78.8 MB. Package `com.example.eldafttar`, version 1.0.0 (1), signed with the same debug certificate as the build of 2026-11-29, so it installs over that build. |
+
+Limits:
+
+- The APK was not installed or opened; the walkthrough above ran the debug build of the same code.
+- The suites were not rerun for the commit. They last passed on the tree before two documentation edits and one whitespace fix.
+- The published panel was opened once after publication and served its sign-in page in Arabic; no one signed in there. Its pages were seen live from the dev server (section «The panel, seen live»).
+- No Windows or iOS build was made, nothing was uploaded to a store, and nothing was sent to the owner.
